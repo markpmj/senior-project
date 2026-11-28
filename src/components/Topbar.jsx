@@ -1,10 +1,11 @@
 import { Search, Bell, Plus } from "lucide-react";
 import Avatar from "./Avatar.jsx";
 import { useRole } from "../context/RoleContext.jsx";
-import { currentUser } from "../data/seed.js";
+import { useMe } from "../api/hooks.ts";
 
 export default function Topbar({ onPrimary }) {
   const { role } = useRole();
+  const { data: me } = useMe();
   const isDesigner = role === "designer";
 
   return (
@@ -24,7 +25,7 @@ export default function Topbar({ onPrimary }) {
         <Bell size={19} />
         <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-clay" />
       </button>
-      <Avatar initials={currentUser.initials} seed="current" size={38} />
+      <Avatar initials={me?.initials ?? ""} seed="current" size={38} />
       <button onClick={onPrimary} className="btn-teal">
         <Plus size={16} />
         {isDesigner ? "Upload work" : "Post a role"}

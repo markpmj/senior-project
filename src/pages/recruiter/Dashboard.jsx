@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Briefcase,
@@ -11,27 +11,19 @@ import {
 } from "lucide-react";
 import CandidateCard from "../../components/CandidateCard.jsx";
 import CandidateModal from "../../components/CandidateModal.jsx";
-import { designers, roles } from "../../data/seed.js";
-import { matchScore } from "../../lib/match.js";
-
-const AUTO_SCREENED = designers.length + 1; // 6 designers + your own portfolio
+import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
+import { useDashboard, useMyRoles } from "../../api/hooks.ts";
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [roleId, setRoleId] = useState(roles[0].id);
-  const [active, setActive] = useState(null);
-  const role = roles.find((r) => r.id === roleId);
-
-  const ranked = useMemo(
-    () =>
-      [...designers]
-        .map((d) => ({ d, score: matchScore(d, role) }))
-        .sort((a, b) => b.score - a.score),
-    [role]
-  );
-
-  const cleared = ranked.filter((r) => r.score >= 70).length;
-  const strong = ranked.filter((r) => r.score >= 85).length;
+  const { data: roles = [] } = useMyRoles();
+  const [selectedRoleId, setSelectedRoleId] = useState(null);
+  const [activeId, setActiveId] = useState(null);
+  const roleId = selectedRoleId ?? roles[0]?.id;
+  const dashboard = useDashboard(roleId);
+  const data = dashboard.data;
+  // Look the open candidate up in fresh data so its Shortlist state stays live.
+  const activeCandidate = data?.candidates.find((c) => c.designer.id === activeId) ?? null;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
@@ -48,8 +40,9 @@ export default function Dashboard() {
             <p className="eyebrow">Scoring against</p>
             <div className="relative mt-2">
               <select
-                value={roleId}
-                onChange={(e) => setRoleId(e.target.value)}
+                value={roleId ?? ""}
+                onChange={(e) => setSelectedRoleId(e.target.value)}
+                aria-label="Scoring against role"
                 className="appearance-none rounded-xl border border-line bg-white py-2.5 pl-4 pr-10 text-[15px] font-medium text-ink outline-none focus:border-teal"
               >
                 {roles.map((r) => (
@@ -58,29 +51,69 @@ export default function Dashboard() {
                   </option>
                 ))}
               </select>
-              <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+              <ChevronDown
+                size={16}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
+              />
             </div>
           </div>
         </div>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatTile icon={Briefcase} label="Open roles" value={roles.length} sub="Live briefs on Folio" />
-          <StatTile icon={Sparkles} label="Strong matches" value={strong} sub={`Top fits for ${role.title}`} />
-          <StatTile icon={Bookmark} label="Shortlisted" value={0} sub="Candidates you've saved" />
-          <StatTile icon={ScanLine} label="Portfolios auto-screened" value={AUTO_SCREENED} sub="Categorised from their work" />
-        </div>
+        {dashboard.isError ? (
+          <div className="mt-6">
+            <ErrorBlock error={dashboard.error} onRetry={dashboard.refetch} />
+          </div>
+        ) : !data ? (
+          <div className="mt-6">
+            <LoadingBlock />
+          </div>
+        ) : (
+          <>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatTile
+                icon={Briefcase}
+                label="Open roles"
+                value={data.stats.openRoles}
+                sub="Live briefs on Folio"
+              />
+              <StatTile
+                icon={Sparkles}
+                label="Strong matches"
+                value={data.stats.strongMatches}
+                sub={`Top fits for ${data.role.title}`}
+              />
+              <StatTile
+                icon={Bookmark}
+                label="Shortlisted"
+                value={data.stats.shortlisted}
+                sub="Candidates you've saved"
+              />
+              <StatTile
+                icon={ScanLine}
+                label="Portfolios auto-screened"
+                value={data.stats.autoScreened}
+                sub="Categorised from their work"
+              />
+            </div>
 
-        <div className="mt-8 flex items-center justify-between">
-          <h2 className="text-[22px] font-bold text-ink">Top matches</h2>
-          <span className="text-sm text-muted">
-            {role.title} · {role.location}
-          </span>
-        </div>
-        <div className="mt-4 grid gap-6 sm:grid-cols-2">
-          {ranked.map(({ d }) => (
-            <CandidateCard key={d.id} designer={d} role={role} onOpen={setActive} />
-          ))}
-        </div>
+            <div className="mt-8 flex items-center justify-between">
+              <h2 className="text-[22px] font-bold text-ink">Top matches</h2>
+              <span className="text-sm text-muted">
+                {data.role.title} · {data.role.location}
+              </span>
+            </div>
+            <div className="mt-4 grid gap-6 sm:grid-cols-2">
+              {data.candidates.map((c) => (
+                <CandidateCard
+                  key={c.designer.id}
+                  candidate={c}
+                  roleId={data.role.id}
+                  onOpen={(cand) => setActiveId(cand.designer.id)}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Right rail — stays put while the middle column scrolls */}
@@ -91,11 +124,21 @@ export default function Dashboard() {
           <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-sand/25 px-2.5 py-1 text-xs font-semibold text-clay">
             <Timer size={12} /> ≈ 2h of screening saved
           </span>
-          <div className="mt-5 space-y-4">
-            <FunnelRow label="Sourced" value={AUTO_SCREENED} total={AUTO_SCREENED} />
-            <FunnelRow label="Cleared screening" value={cleared} total={AUTO_SCREENED} />
-            <FunnelRow label="Shortlisted" value={0} total={AUTO_SCREENED} />
-          </div>
+          {data && (
+            <div className="mt-5 space-y-4">
+              <FunnelRow label="Sourced" value={data.funnel.sourced} total={data.funnel.sourced} />
+              <FunnelRow
+                label="Cleared screening"
+                value={data.funnel.cleared}
+                total={data.funnel.sourced}
+              />
+              <FunnelRow
+                label="Shortlisted"
+                value={data.funnel.shortlisted}
+                total={data.funnel.sourced}
+              />
+            </div>
+          )}
         </div>
 
         <div className="card p-5">
@@ -105,16 +148,17 @@ export default function Dashboard() {
             that mix to the fields in your brief, weights it by how much of their practice each field
             represents, and describes the fit in plain language.
           </p>
-          <button
-            onClick={() => navigate("/talent")}
-            className="btn-outline mt-4 w-full"
-          >
+          <button onClick={() => navigate("/talent")} className="btn-outline mt-4 w-full">
             <Search size={15} /> Search by the work
           </button>
         </div>
       </aside>
 
-      <CandidateModal designer={active} role={role} onClose={() => setActive(null)} />
+      <CandidateModal
+        candidate={activeCandidate}
+        roleId={data?.role.id}
+        onClose={() => setActiveId(null)}
+      />
     </div>
   );
 }

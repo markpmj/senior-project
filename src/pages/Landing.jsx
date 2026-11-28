@@ -15,11 +15,12 @@ import Cover from "../components/Cover.jsx";
 import FieldTag from "../components/FieldTag.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { useRole } from "../context/RoleContext.jsx";
-import { projects, getDesigner } from "../data/seed.js";
+import { useFeed } from "../api/hooks.ts";
 
 export default function Landing() {
   const navigate = useNavigate();
   const { setRole } = useRole();
+  const { data: projects = [] } = useFeed();
 
   const enter = (role) => {
     setRole(role);
@@ -27,6 +28,8 @@ export default function Landing() {
   };
 
   const featured = projects.slice(0, 6);
+  const hero = projects[0];
+  const heroSide = projects[5];
 
   return (
     <div className="min-h-screen bg-cloud text-ink">
@@ -103,28 +106,32 @@ export default function Landing() {
 
           {/* Hero visual — floating portfolio cards + a match ring */}
           <div className="relative mx-auto w-full max-w-md">
-            <div className="card overflow-hidden">
-              <Cover gradient={projects[0].cover} label={projects[0].fields[0]} className="h-48 w-full" />
-              <div className="p-5">
-                <h3 className="text-[17px] font-semibold">{projects[0].title}</h3>
-                <div className="mt-2 flex items-center gap-2 text-sm text-muted">
-                  <Avatar initials={getDesigner(projects[0].designerId).initials} seed={projects[0].designerId} size={20} />
-                  <span className="thai">{getDesigner(projects[0].designerId).name}</span>
-                </div>
-                <div className="mt-3 flex gap-2">
-                  {projects[0].fields.map((f) => (
-                    <FieldTag key={f} field={f} size="sm" />
-                  ))}
+            {hero && (
+              <div className="card overflow-hidden">
+                <Cover gradient={hero.cover} label={hero.fields[0]} className="h-48 w-full" />
+                <div className="p-5">
+                  <h3 className="text-[17px] font-semibold">{hero.title}</h3>
+                  <div className="mt-2 flex items-center gap-2 text-sm text-muted">
+                    <Avatar initials={hero.designer.initials} seed={hero.designer.id} size={20} />
+                    <span className="thai">{hero.designer.name}</span>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    {hero.fields.map((f) => (
+                      <FieldTag key={f} field={f} size="sm" />
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
-            <div className="absolute -left-10 -top-8 hidden w-40 rotate-[-7deg] card overflow-hidden shadow-pop sm:block">
-              <Cover gradient={projects[5].cover} label={projects[5].fields[0]} className="h-20 w-full" />
-              <div className="p-3">
-                <p className="truncate text-xs font-semibold">{projects[5].title}</p>
+            {heroSide && (
+              <div className="absolute -left-10 -top-8 hidden w-40 rotate-[-7deg] card overflow-hidden shadow-pop sm:block">
+                <Cover gradient={heroSide.cover} label={heroSide.fields[0]} className="h-20 w-full" />
+                <div className="p-3">
+                  <p className="truncate text-xs font-semibold">{heroSide.title}</p>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="absolute -right-6 -bottom-6 flex items-center gap-3 rounded-2xl bg-white p-4 shadow-pop">
               <span className="grid h-11 w-11 place-items-center rounded-full bg-teal-wash text-teal">
@@ -271,7 +278,7 @@ export default function Landing() {
         </div>
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {featured.map((p) => {
-            const d = getDesigner(p.designerId);
+            const d = p.designer;
             return (
               <button
                 key={p.id}

@@ -2,13 +2,16 @@ import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Eye, Pencil, Users, Heart, Mail, Sparkles } from "lucide-react";
 import Avatar from "../../components/Avatar.jsx";
-import { currentUser } from "../../data/seed.js";
 import { useRole } from "../../context/RoleContext.jsx";
+import { useMe } from "../../api/hooks.ts";
 
 export default function MyProfile() {
   const { openUpload } = useOutletContext();
   const { showToast } = useRole();
+  const { data: currentUser } = useMe();
   const [open, setOpen] = useState(true);
+
+  if (!currentUser) return null;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">

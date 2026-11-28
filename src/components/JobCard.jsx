@@ -1,15 +1,34 @@
-import { useState } from "react";
-import { MapPin, Briefcase, Heart, Plus, Banknote } from "lucide-react";
+import { MapPin, Briefcase, Heart, Banknote } from "lucide-react";
 import Avatar from "./Avatar.jsx";
 import FieldTag from "./FieldTag.jsx";
 import { useRole } from "../context/RoleContext.jsx";
+import { useApplyToRole, useSetRoleSaved } from "../api/hooks.ts";
 
-// A job/brief card on the designer "Find Jobs" page.
+// A job/brief card on the designer "Find Jobs" and "Applications" pages.
 // Fit is described in the WHY block rather than scored with a number.
-export default function JobCard({ role, hasPortfolio = false, onApply, onSave }) {
+// `role` is a Job from the API: applied / saved / match come from the server.
+export default function JobCard({ role }) {
   const { showToast } = useRole();
-  const [saved, setSaved] = useState(false);
-  const [applied, setApplied] = useState(false);
+  const apply = useApplyToRole();
+  const save = useSetRoleSaved();
+
+  const toggleSave = () => {
+    const next = !role.saved;
+    save.mutate(
+      { roleId: role.id, saved: next },
+      {
+        onSuccess: () => showToast(next ? "Saved to your pipeline" : "Removed from saved"),
+        onError: (e) => showToast(e.message),
+      },
+    );
+  };
+
+  const applyNow = () => {
+    apply.mutate(role.id, {
+      onSuccess: () => showToast(`Applied to ${role.title}`),
+      onError: (e) => showToast(e.message),
+    });
+  };
 
   return (
     <div className="card p-6">
@@ -40,12 +59,10 @@ export default function JobCard({ role, hasPortfolio = false, onApply, onSave })
       </div>
 
       <div className="mt-4 rounded-xl bg-cloud/70 px-4 py-3">
-        <p className="eyebrow mb-1">
-          {hasPortfolio ? "Why you match" : "Possible match · why"}
-        </p>
+        <p className="eyebrow mb-1">{role.match ? "Why you match" : "Possible match · why"}</p>
         <p className="text-sm text-body">
-          {hasPortfolio
-            ? "Your portfolio overlaps with this brief across its core fields."
+          {role.match
+            ? role.match.explanation
             : "Add portfolio work and Folio will explain this match."}
         </p>
       </div>
@@ -62,30 +79,24 @@ export default function JobCard({ role, hasPortfolio = false, onApply, onSave })
         </span>
         <div className="flex items-center gap-3">
           <button
-            onClick={() => {
-              setSaved((s) => !s);
-              showToast(saved ? "Removed from saved" : "Saved to your pipeline");
-              onSave?.(role);
-            }}
+            onClick={toggleSave}
+            disabled={save.isPending}
             className={`grid h-10 w-10 place-items-center rounded-full border transition ${
-              saved
+              role.saved
                 ? "border-teal bg-teal-wash text-teal"
                 : "border-line text-muted hover:border-teal/40 hover:text-teal"
             }`}
-            aria-label="Save brief"
+            aria-label={role.saved ? "Remove from saved" : "Save brief"}
+            aria-pressed={role.saved}
           >
-            <Heart size={16} fill={saved ? "#15716B" : "none"} />
+            <Heart size={16} fill={role.saved ? "#15716B" : "none"} />
           </button>
           <button
-            onClick={() => {
-              setApplied(true);
-              showToast(`Applied to ${role.title}`);
-              onApply?.(role);
-            }}
-            disabled={applied}
+            onClick={applyNow}
+            disabled={role.applied || apply.isPending}
             className="btn-teal disabled:opacity-60"
           >
-            {applied ? "Applied" : "Apply"}
+            {role.applied ? "Applied" : "Apply"}
           </button>
         </div>
       </div>

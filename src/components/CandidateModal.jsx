@@ -1,24 +1,35 @@
-import { Sparkles, MessageSquare, Bookmark } from "lucide-react";
+import { Sparkles, MessageSquare, Bookmark, Check } from "lucide-react";
 import Modal from "./Modal.jsx";
 import Avatar from "./Avatar.jsx";
 import FieldTag from "./FieldTag.jsx";
 import Cover from "./Cover.jsx";
 import StyleBreakdown from "./StyleBreakdown.jsx";
 import MatchBadge from "./MatchBadge.jsx";
-import { getProject } from "../data/seed.js";
-import { matchScore, coverageNote } from "../lib/match.js";
 import { useRole } from "../context/RoleContext.jsx";
+import { useAddShortlist } from "../api/hooks.ts";
 
-// Candidate detail modal (opens from a recruiter candidate card).
-export default function CandidateModal({ designer, role, onClose }) {
+// Candidate detail modal (opens from a recruiter candidate card or shortlist row).
+// Pass the *current* candidate from query data so the Shortlist state stays live.
+export default function CandidateModal({ candidate, roleId, onClose }) {
   const { showToast } = useRole();
-  if (!designer) return null;
-  const score = matchScore(designer, role);
-  const samples = designer.projectIds.map((id) => getProject(id)).filter(Boolean);
+  const addShortlist = useAddShortlist();
+  if (!candidate) return null;
+
+  const { designer, score, explanation, shortlisted } = candidate;
+  const samples = designer.projects;
   const hero = samples[0];
 
+  const shortlist = () =>
+    addShortlist.mutate(
+      { roleId, designerId: designer.id },
+      {
+        onSuccess: () => showToast(`${designer.name} shortlisted`),
+        onError: (e) => showToast(e.message),
+      },
+    );
+
   return (
-    <Modal open={!!designer} onClose={onClose} maxWidth="max-w-3xl">
+    <Modal open onClose={onClose} maxWidth="max-w-3xl" label={designer.name}>
       <Cover gradient={hero?.cover} className="h-44 w-full rounded-t-[20px]" />
       <div className="px-8 pb-8">
         <div className="-mt-10 flex items-end justify-between">
@@ -41,7 +52,7 @@ export default function CandidateModal({ designer, role, onClose }) {
           {designer.recruiterTitle} · {designer.primaryField} · {designer.location}
         </p>
 
-        <p className="mt-4 text-[15px] text-body">{coverageNote(designer, role)}</p>
+        <p className="mt-4 text-[15px] text-body">{explanation}</p>
 
         <div className="mt-5 rounded-card border border-teal/15 bg-teal-wash/60 p-5">
           <p className="flex items-center gap-2 text-sm font-semibold text-teal">
@@ -98,10 +109,12 @@ export default function CandidateModal({ designer, role, onClose }) {
             <MessageSquare size={16} /> Message
           </button>
           <button
-            onClick={() => showToast(`${designer.name} shortlisted`)}
-            className="btn-teal"
+            onClick={shortlist}
+            disabled={shortlisted || addShortlist.isPending}
+            className="btn-teal disabled:opacity-70"
           >
-            <Bookmark size={16} /> Shortlist
+            {shortlisted ? <Check size={16} /> : <Bookmark size={16} />}
+            {shortlisted ? "Shortlisted" : "Shortlist"}
           </button>
         </div>
       </div>

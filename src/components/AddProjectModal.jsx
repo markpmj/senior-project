@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Upload, ImagePlus, Sparkles } from "lucide-react";
 import Modal from "./Modal.jsx";
-import { FIELDS, FIELD_STYLE } from "../data/seed.js";
+import { FIELDS, FIELD_STYLE } from "../lib/fields.js";
 import { useRole } from "../context/RoleContext.jsx";
 
 // "Add a project" form — mirrors the live upload modal.

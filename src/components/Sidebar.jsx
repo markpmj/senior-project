@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import Avatar from "./Avatar.jsx";
 import { useRole } from "../context/RoleContext.jsx";
-import { currentUser } from "../data/seed.js";
+import { useMe } from "../api/hooks.ts";
 
 const DESIGNER_NAV = [
   { to: "/discover", label: "Discover", icon: Compass },
@@ -34,6 +34,7 @@ const RECRUITER_NAV = [
 export default function Sidebar() {
   const { role, setRole } = useRole();
   const navigate = useNavigate();
+  const { data: me } = useMe();
   const nav = role === "designer" ? DESIGNER_NAV : RECRUITER_NAV;
 
   const switchRole = () => {
@@ -86,10 +87,10 @@ export default function Sidebar() {
 
       <div className="mt-auto border-t border-line pt-4">
         <div className="flex items-center gap-3 px-2">
-          <Avatar initials={currentUser.initials} seed="current" size={38} />
+          <Avatar initials={me?.initials ?? ""} seed="current" size={38} />
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-semibold text-ink">{currentUser.name}</p>
-            <p className="truncate text-xs text-muted">{currentUser.email}</p>
+            <p className="truncate text-sm font-semibold text-ink">{me?.name}</p>
+            <p className="truncate text-xs text-muted">{me?.email}</p>
           </div>
         </div>
         <button

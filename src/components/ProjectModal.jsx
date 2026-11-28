@@ -4,16 +4,15 @@ import Avatar from "./Avatar.jsx";
 import FieldTag from "./FieldTag.jsx";
 import Cover from "./Cover.jsx";
 import MatchRing from "./MatchRing.jsx";
-import { getDesigner } from "../data/seed.js";
 import { formatViews } from "../lib/match.js";
 
 // Project detail modal (opens from a Discover card).
 export default function ProjectModal({ project, onClose }) {
   if (!project) return null;
-  const designer = getDesigner(project.designerId);
+  const { designer } = project;
 
   return (
-    <Modal open={!!project} onClose={onClose} maxWidth="max-w-3xl">
+    <Modal open={!!project} onClose={onClose} maxWidth="max-w-3xl" label={project.title}>
       <div className="p-8 pt-7">
         <div className="flex items-start justify-between gap-6 pr-8">
           <h2 className="text-[26px] font-extrabold tracking-tight text-ink">

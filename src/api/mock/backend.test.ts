@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { mockApi, resetMockStore } from "./backend.ts";
+
+beforeEach(() => resetMockStore());
+
+describe("mock backend", () => {
+  it("shortlist scores match the dashboard scores for the same pair", async () => {
+    const shortlists = await mockApi.getShortlists({ roleId: null });
+    for (const entry of shortlists) {
+      const dashboard = await mockApi.getDashboard(entry.role.id);
+      const candidate = dashboard.candidates.find((c) => c.designer.id === entry.designer.id);
+      expect(candidate?.score).toBe(entry.score);
+    }
+  });
+
+  it("dashboard shortlisted count and My Roles counts come from the same data", async () => {
+    const dashboard = await mockApi.getDashboard("packaging-designer");
+    const mine = await mockApi.getMyRoles();
+    const packaging = mine.find((r) => r.id === "packaging-designer");
+
+    expect(dashboard.stats.shortlisted).toBe(1);
+    expect(dashboard.funnel.shortlisted).toBe(1);
+    expect(packaging?.shortlisted).toBe(1);
+    expect(packaging?.screened).toBe(dashboard.funnel.cleared);
+  });
+
+  it("adding to a shortlist updates candidates, counts and the shortlist", async () => {
+    await mockApi.addShortlist({ roleId: "packaging-designer", designerId: "pavina" });
+    await mockApi.addShortlist({ roleId: "packaging-designer", designerId: "pavina" }); // idempotent
+
+    const dashboard = await mockApi.getDashboard("packaging-designer");
+    expect(dashboard.stats.shortlisted).toBe(2);
+    expect(dashboard.candidates.find((c) => c.designer.id === "pavina")?.shortlisted).toBe(true);
+
+    const entries = await mockApi.getShortlists({ roleId: "packaging-designer" });
+    expect(entries.map((e) => e.designer.id).sort()).toEqual(["nat", "pavina"]);
+  });
+
+  it("ranks candidates by score, highest first", async () => {
+    const { candidates } = await mockApi.getDashboard("product-designer");
+    const scores = candidates.map((c) => c.score);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    expect(candidates[0].designer.id).toBe("meena");
+  });
+
+  it("applying and saving show up in applications; applying twice is a conflict", async () => {
+    await mockApi.applyToRole("brand-designer");
+    await mockApi.setRoleSaved("motion-designer", true);
+
+    const apps = await mockApi.getMyApplications();
+    expect(apps.applied.map((j) => j.id)).toEqual(["brand-designer"]);
+    expect(apps.saved.map((j) => j.id)).toEqual(["motion-designer"]);
+
+    await expect(mockApi.applyToRole("brand-designer")).rejects.toMatchObject({ status: 409 });
+
+    await mockApi.setRoleSaved("motion-designer", false);
+    expect((await mockApi.getMyApplications()).saved).toEqual([]);
+  });
+
+  it("filters jobs by employment type and remote", async () => {
+    const freelance = await mockApi.getJobs({ filter: "freelance" });
+    const remote = await mockApi.getJobs({ filter: "remote" });
+    expect(freelance.every((j) => j.employmentType === "Freelance")).toBe(true);
+    expect(remote.every((j) => j.remote)).toBe(true);
+    expect((await mockApi.getJobs({ filter: "all" })).length).toBe(5);
+  });
+
+  it("searches talent by field, open-to-work, minimum score and text", async () => {
+    const byField = await mockApi.searchTalent({ roleId: "packaging-designer", field: "Motion" });
+    expect(byField.every((c) => c.designer.fields.includes("Motion"))).toBe(true);
+
+    const high = await mockApi.searchTalent({ roleId: "product-designer", minScore: 80 });
+    expect(high.every((c) => c.score >= 80)).toBe(true);
+
+    const text = await mockApi.searchTalent({ roleId: "packaging-designer", q: "chiang mai" });
+    expect(text).toEqual([]); // location is not part of the text search
+    const byName = await mockApi.searchTalent({ roleId: "packaging-designer", q: "natwadee" });
+    expect(byName.map((c) => c.designer.id)).toEqual(["nat"]);
+  });
+
+  it("embeds the designer in feed projects and filters by field", async () => {
+    const feed = await mockApi.getFeed({ field: "Packaging" });
+    expect(feed.length).toBeGreaterThan(0);
+    expect(feed.every((p) => p.fields.includes("Packaging"))).toBe(true);
+    expect(feed[0].designer.name).toBeTruthy();
+  });
+
+  it("returns 404 for unknown roles", async () => {
+    await expect(mockApi.getDashboard("nope")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("never exposes a real person's details for the demo user", async () => {
+    const me = await mockApi.getMe();
+    expect(me.email).toBe("demo@folio.example");
+  });
+});
