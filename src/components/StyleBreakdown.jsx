@@ -1,4 +1,4 @@
-import { FIELD_STYLE } from "../data/seed.js";
+import { FIELD_STYLE } from "../lib/fields.js";
 
 // Stacked bar + legend of how a designer's practice splits across fields.
 export default function StyleBreakdown({ breakdown }) {

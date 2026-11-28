@@ -7,12 +7,32 @@ Rebuilt here on Base44's own stack: **React + Vite + Tailwind CSS**, with
 
 ## Run it
 
+Requires Node.js 20+.
+
 ```bash
 npm install
 npm run dev        # opens http://localhost:5180
 npm run build      # production build into dist/
 npm run preview    # preview the production build
 ```
+
+### Quality checks
+
+```bash
+npm run lint       # ESLint
+npm run typecheck  # TypeScript (new code is .ts; existing .jsx is allowed, not yet checked)
+npm test           # Vitest unit + component tests
+npm run check      # all of the above + build
+npm run format     # Prettier (config in .prettierrc.json)
+```
+
+### Backend mode
+
+The app talks to a backend only through `src/api/`. By default it uses an
+in-browser **mock backend** built on the seed data (apply / save / shortlist
+work, and reset on reload). When the n8n workflows exist, copy `.env.example`
+to `.env.local` and set `VITE_API_MODE=http` plus `VITE_API_BASE_URL`.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the target architecture.
 
 ## What's inside
 
@@ -25,14 +45,14 @@ of the sidebar to toggle between them.
 |---|---|
 | **Discover** | Masonry-style feed of community projects with AI field tags, a "Matched for you" rail and a "Your week" stats card. Click a card for the project detail modal. |
 | **My Portfolio** | Empty-state upload zone + the "Add a project" modal (title, media, brief, role, tools, creative-field chips). |
-| **Find Jobs** | The five live briefs, each scored against your portfolio with a match ring, a "why" block and Apply / save. |
-| **Applications** | Applied / Saved pipeline (empty state for a fresh account). |
+| **Find Jobs** | The five live briefs, each with a "why" block explaining the fit, and Apply / save. |
+| **Applications** | Applied / Saved pipeline — briefs you apply to or save on Find Jobs appear here. |
 | **My Profile** | Cover + avatar, open-for-work toggle, follower / view / appreciation stats, selected projects. |
 
 ### Recruiter view
 | Tab | What it shows |
 |---|---|
-| **Dashboard** | Stat tiles, a "scoring against" brief selector, top-match candidate cards with match rings, and a hiring-pipeline funnel. |
+| **Dashboard** | Stat tiles, a "scoring against" brief selector, top-match candidate cards with plain-language match labels, and a hiring-pipeline funnel. |
 | **Search Talent** | Portfolio-first search — filter by creative field, open-to-work and match ≥ 80%. Click a candidate for the detail modal (AI portfolio summary + style-breakdown bars). |
 | **Shortlists** | Saved candidates with the brief each is up for. |
 | **My Roles** | The five open briefs with screened / shortlisted counts and the "Post a role" brief builder. |
@@ -49,15 +69,21 @@ Exact palette from the original build brief:
 | Borders | `#E4E2DA` |
 | Sand / clay (warm accent) | `#E7B07C` / `#C8653F` |
 
-**Match-score tiers** are colour-coded everywhere: **≥ 85 teal**, **70–84
-gold/sand**, **< 70 grey**.
+**Match-score tiers** are colour-coded everywhere: **≥ 85 teal** ("Strong
+match"), **70–84 gold/sand** ("Good match"), **< 70 grey** ("Possible match" /
+"A stretch"). Candidate cards show the label, not the number.
 
 ## Data
 
 Seeded in `src/data/seed.js` to mirror the live preview: **6 Thai designers,
 15 projects, 5 live briefs**. The logged-in user (designer + recruiter) is a
-fresh account with an empty portfolio — so the designer-side empty states and
-the recruiter-side screening both match the original.
+placeholder "Demo User" account with an empty portfolio — so the designer-side
+empty states and the recruiter-side screening both match the original.
+
+Only the mock backend (`src/api/mock/backend.ts`) reads the seed file; pages
+and components use the hooks in `src/api/hooks.ts` (ESLint enforces this).
+Screened / shortlisted counts and shortlist scores are derived, not stored, so
+every screen shows the same numbers.
 
 ## A note on imagery
 
@@ -70,11 +96,13 @@ gradient placeholders. Drop real images into `src/components/Cover.jsx` /
 
 ```
 src/
+  api/          data layer: types, n8n HTTP client, mock backend, React Query hooks
   components/   Sidebar, Topbar, cards, modals, MatchRing, StyleBreakdown…
   context/      RoleContext — designer ⇄ recruiter + toasts
-  data/seed.js  designers, projects, roles, shortlist, fields, palette
-  lib/match.js  match score, tiers, coverage notes
+  data/seed.js  demo designers, projects, roles, shortlist (read by the mock only)
+  lib/          fields.js (taxonomy + colours), match.js (score, tiers, notes)
   pages/
     designer/   Discover, MyPortfolio, FindJobs, Applications, MyProfile
     recruiter/  Dashboard, SearchTalent, Shortlists, MyRoles
+docs/           ARCHITECTURE.md — target architecture (n8n + Supabase)
 ```

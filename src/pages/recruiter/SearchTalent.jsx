@@ -1,36 +1,39 @@
-import { useState, useMemo } from "react";
+import { useDeferredValue, useState } from "react";
 import { SlidersHorizontal, Search, ChevronDown } from "lucide-react";
 import CandidateCard from "../../components/CandidateCard.jsx";
 import CandidateModal from "../../components/CandidateModal.jsx";
-import { designers, roles, FIELDS } from "../../data/seed.js";
-import { matchScore } from "../../lib/match.js";
+import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
+import { FIELDS } from "../../lib/fields.js";
+import { useMyRoles, useTalent } from "../../api/hooks.ts";
 
-const CHIPS = ["All fields", ...FIELDS];
+const ALL = "All fields";
+const CHIPS = [ALL, ...FIELDS];
 
 export default function SearchTalent() {
-  const [roleId, setRoleId] = useState(roles[0].id);
-  const [field, setField] = useState("All fields");
+  const { data: roles = [] } = useMyRoles();
+  const [selectedRoleId, setSelectedRoleId] = useState(null);
+  const [field, setField] = useState(ALL);
   const [openOnly, setOpenOnly] = useState(false);
   const [highOnly, setHighOnly] = useState(false);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(null);
-  const role = roles.find((r) => r.id === roleId);
+  const [activeId, setActiveId] = useState(null);
+  const deferredQuery = useDeferredValue(query);
 
-  const ranked = useMemo(() => {
-    return [...designers]
-      .map((d) => ({ d, score: matchScore(d, role) }))
-      .filter(({ d, score }) => {
-        if (field !== "All fields" && !d.fields.includes(field)) return false;
-        if (openOnly && !d.openToWork) return false;
-        if (highOnly && score < 80) return false;
-        if (query) {
-          const hay = `${d.name} ${d.nameEn} ${d.recruiterTitle} ${d.fields.join(" ")}`.toLowerCase();
-          if (!hay.includes(query.toLowerCase())) return false;
+  const roleId = selectedRoleId ?? roles[0]?.id;
+  const role = roles.find((r) => r.id === roleId);
+  const talent = useTalent(
+    roleId
+      ? {
+          roleId,
+          field: field === ALL ? null : field,
+          openOnly,
+          minScore: highOnly ? 80 : undefined,
+          q: deferredQuery,
         }
-        return true;
-      })
-      .sort((a, b) => b.score - a.score);
-  }, [role, field, openOnly, highOnly, query]);
+      : null,
+  );
+  const results = talent.data ?? [];
+  const activeCandidate = results.find((c) => c.designer.id === activeId) ?? null;
 
   return (
     <div>
@@ -53,10 +56,21 @@ export default function SearchTalent() {
               onChange={(e) => setQuery(e.target.value)}
               className="input pl-10"
               placeholder='Search by the work — try "packaging" or "F&B"'
+              aria-label="Search talent"
             />
           </div>
-          <Select value={roleId} onChange={setRoleId} options={roles.map((r) => ({ value: r.id, label: `${r.title} · ${r.company}` }))} />
-          <Select value="anywhere" onChange={() => {}} options={[{ value: "anywhere", label: "Anywhere" }]} />
+          <Select
+            value={roleId ?? ""}
+            onChange={setSelectedRoleId}
+            label="Score against role"
+            options={roles.map((r) => ({ value: r.id, label: `${r.title} · ${r.company}` }))}
+          />
+          <Select
+            value="anywhere"
+            onChange={() => {}}
+            label="Location"
+            options={[{ value: "anywhere", label: "Anywhere" }]}
+          />
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           {CHIPS.map((c) => (
@@ -73,23 +87,38 @@ export default function SearchTalent() {
         </div>
       </div>
 
-      <p className="mt-6 text-sm text-muted">
-        {ranked.length} designers, ranked by portfolio fit against {role.title}.
-      </p>
+      {talent.isError ? (
+        <div className="mt-6">
+          <ErrorBlock error={talent.error} onRetry={talent.refetch} />
+        </div>
+      ) : !talent.data ? (
+        <div className="mt-6">
+          <LoadingBlock />
+        </div>
+      ) : (
+        <>
+          <p className="mt-6 text-sm text-muted">
+            {results.length} designers, ranked by portfolio fit against {role?.title}.
+          </p>
+          <div className="mt-4 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            {results.map((c) => (
+              <CandidateCard
+                key={c.designer.id}
+                candidate={c}
+                roleId={roleId}
+                onOpen={(cand) => setActiveId(cand.designer.id)}
+                activeField={field === ALL ? null : field}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
-      <div className="mt-4 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-        {ranked.map(({ d }) => (
-          <CandidateCard
-            key={d.id}
-            designer={d}
-            role={role}
-            onOpen={setActive}
-            activeField={field === "All fields" ? null : field}
-          />
-        ))}
-      </div>
-
-      <CandidateModal designer={active} role={role} onClose={() => setActive(null)} />
+      <CandidateModal
+        candidate={activeCandidate}
+        roleId={roleId}
+        onClose={() => setActiveId(null)}
+      />
     </div>
   );
 }
@@ -98,6 +127,7 @@ function Chip({ active, onClick, children }) {
   return (
     <button
       onClick={onClick}
+      aria-pressed={active}
       className={`pill-btn ${
         active ? "bg-teal text-white" : "bg-white text-body border border-line hover:border-teal/40"
       }`}
@@ -107,12 +137,13 @@ function Chip({ active, onClick, children }) {
   );
 }
 
-function Select({ value, onChange, options }) {
+function Select({ value, onChange, options, label }) {
   return (
     <div className="relative">
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        aria-label={label}
         className="h-full appearance-none rounded-xl border border-line bg-white py-3 pl-4 pr-10 text-[15px] text-ink outline-none focus:border-teal"
       >
         {options.map((o) => (
@@ -121,7 +152,10 @@ function Select({ value, onChange, options }) {
           </option>
         ))}
       </select>
-      <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+      <ChevronDown
+        size={16}
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
+      />
     </div>
   );
 }

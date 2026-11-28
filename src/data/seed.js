@@ -1,35 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────
 // Folio seed data — Thailand creative-industry marketplace
 // Mirrors the Base44 build: 6 designers, 15 projects, 5 live briefs.
+//
+// Only the mock backend (src/api/mock) reads this file. UI code gets data
+// through the hooks in src/api/hooks.ts — enforced by ESLint.
+// The field taxonomy lives in src/lib/fields.js.
 // ─────────────────────────────────────────────────────────────────────────
-
-// The ten creative fields Folio matches portfolios on (order matches the UI).
-export const FIELDS = [
-  "Branding",
-  "Packaging",
-  "UI/UX",
-  "Illustration",
-  "Motion",
-  "Editorial",
-  "Social",
-  "3D",
-  "Typography",
-  "Art Direction",
-];
-
-// Each field gets a soft chip colour. Keeps tags readable + on-palette.
-export const FIELD_STYLE = {
-  Branding: { bg: "#E4EEEC", fg: "#15716B" },
-  Packaging: { bg: "#F7E7DB", fg: "#C8653F" },
-  "UI/UX": { bg: "#E7EEF4", fg: "#3E6E8E" },
-  Illustration: { bg: "#F8E4DD", fg: "#C8653F" },
-  Motion: { bg: "#ECE7F4", fg: "#6B5AA3" },
-  Editorial: { bg: "#F7E2E6", fg: "#B0566B" },
-  Social: { bg: "#E2EFE6", fg: "#3C8A5B" },
-  "3D": { bg: "#EFEDE6", fg: "#6E817E" },
-  Typography: { bg: "#E9E7E0", fg: "#38514E" },
-  "Art Direction": { bg: "#F6EAD6", fg: "#B07B2E" },
-};
 
 // Duotone cover gradients so the grid reads like a design showcase
 // without depending on any external image host.
@@ -399,6 +375,8 @@ export const projects = [
 ];
 
 // ── Live briefs / roles ──────────────────────────────────────────────────
+// "Screened" and "shortlisted" counts are not stored here: the mock backend
+// derives them from match scores and the shortlist, as the real API will.
 export const roles = [
   {
     id: "packaging-designer",
@@ -412,8 +390,6 @@ export const roles = [
     salaryShort: "฿45,000 – 65,000",
     fields: ["Packaging", "Branding", "Typography"],
     brief: "Warm, shelf-ready packaging is the whole point of this brand.",
-    screened: 1,
-    shortlisted: 1,
     live: true,
   },
   {
@@ -428,8 +404,6 @@ export const roles = [
     salaryShort: "฿55,000 – 80,000",
     fields: ["Branding", "Art Direction", "Typography"],
     brief: "We want someone who thinks in systems, not one-off logos.",
-    screened: 1,
-    shortlisted: 0,
     live: true,
   },
   {
@@ -444,8 +418,6 @@ export const roles = [
     salaryShort: "฿2,500 / day",
     fields: ["Illustration", "Editorial"],
     brief: "Hand-drawn work that survives being printed at 300dpi.",
-    screened: 2,
-    shortlisted: 0,
     live: true,
   },
   {
@@ -460,8 +432,6 @@ export const roles = [
     salaryShort: "฿70,000 – 110,000",
     fields: ["UI/UX", "Motion", "3D"],
     brief: "Interface craft plus motion detail — not just screens.",
-    screened: 1,
-    shortlisted: 1,
     live: true,
   },
   {
@@ -476,8 +446,6 @@ export const roles = [
     salaryShort: "฿35,000 / project",
     fields: ["Motion", "3D", "Social"],
     brief: "Big screens, Bangkok light, and no fear of 3D.",
-    screened: 1,
-    shortlisted: 0,
     live: true,
   },
 ];
@@ -496,9 +464,11 @@ export const SEED_MATCH = {
 };
 
 // Pre-seeded shortlist (as shown in the recruiter Shortlists tab).
+// No stored score: it is always the live match score, so Shortlists and the
+// Dashboard can never disagree (previously 94 here vs 79 on the Dashboard).
 export const shortlist = [
-  { designerId: "nat", roleId: "packaging-designer", score: 94, suggested: true },
-  { designerId: "meena", roleId: "product-designer", score: 89, suggested: true },
+  { designerId: "nat", roleId: "packaging-designer", suggested: true },
+  { designerId: "meena", roleId: "product-designer", suggested: true },
 ];
 
 // The "Matched for you" rail on the designer Discover page.
@@ -510,10 +480,11 @@ export const matchedForYou = [
 
 // The signed-in user (designer + recruiter are the same person, as in the
 // live preview — a fresh account with an empty portfolio).
+// Placeholder identity: never put a real person's details in seed data.
 export const currentUser = {
-  name: "Mark Paramacharoenroj",
-  email: "markparamacharoenroj@gmail.com",
-  initials: "MP",
+  name: "Demo User",
+  email: "demo@folio.example",
+  initials: "DU",
   location: "Bangkok",
   languages: "Thai · English",
   openToWork: true,

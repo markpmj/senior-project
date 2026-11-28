@@ -2,11 +2,14 @@ import { useNavigate, useOutletContext } from "react-router-dom";
 import { Plus, MapPin, Briefcase, Users, Bookmark } from "lucide-react";
 import Avatar from "../../components/Avatar.jsx";
 import FieldTag from "../../components/FieldTag.jsx";
-import { roles } from "../../data/seed.js";
+import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
+import { useMyRoles } from "../../api/hooks.ts";
 
 export default function MyRoles() {
   const { openPostRole } = useOutletContext();
   const navigate = useNavigate();
+  const myRoles = useMyRoles();
+  const roles = myRoles.data ?? [];
 
   return (
     <div>
@@ -25,6 +28,8 @@ export default function MyRoles() {
       </div>
 
       <div className="mt-6 space-y-5">
+        {myRoles.isPending && <LoadingBlock />}
+        {myRoles.isError && <ErrorBlock error={myRoles.error} onRetry={myRoles.refetch} />}
         {roles.map((r) => (
           <div key={r.id} className="card p-6">
             <div className="flex flex-wrap items-start gap-4">

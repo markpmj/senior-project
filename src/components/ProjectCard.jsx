@@ -2,12 +2,11 @@ import { Heart, Eye } from "lucide-react";
 import Avatar from "./Avatar.jsx";
 import FieldTag from "./FieldTag.jsx";
 import Cover from "./Cover.jsx";
-import { getDesigner } from "../data/seed.js";
 import { formatViews } from "../lib/match.js";
 
 // A single project card in the Discover feed.
 export default function ProjectCard({ project, onOpen, activeField }) {
-  const designer = getDesigner(project.designerId);
+  const { designer } = project;
   return (
     <button
       onClick={() => onOpen(project)}

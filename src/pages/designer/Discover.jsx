@@ -3,18 +3,18 @@ import { Sparkles, ArrowUpRight, Eye, Heart, TrendingUp } from "lucide-react";
 import ProjectCard from "../../components/ProjectCard.jsx";
 import ProjectModal from "../../components/ProjectModal.jsx";
 import Sparkline from "../../components/Sparkline.jsx";
-import { projects, FIELDS, matchedForYou, getRole } from "../../data/seed.js";
+import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
+import { FIELDS } from "../../lib/fields.js";
+import { useFeed, useMatchedForYou } from "../../api/hooks.ts";
 
-const FILTERS = ["All work", ...FIELDS];
+const ALL = "All work";
+const FILTERS = [ALL, ...FIELDS];
 
 export default function Discover() {
-  const [filter, setFilter] = useState("All work");
+  const [filter, setFilter] = useState(ALL);
   const [active, setActive] = useState(null);
-
-  const shown =
-    filter === "All work"
-      ? projects
-      : projects.filter((p) => p.fields.includes(filter));
+  const feed = useFeed(filter === ALL ? null : filter);
+  const { data: matched = [] } = useMatchedForYou();
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
@@ -41,15 +41,23 @@ export default function Discover() {
           ))}
         </div>
 
-        <div className="mt-6 grid gap-6 sm:grid-cols-2">
-          {shown.map((p) => (
-            <ProjectCard
-              key={p.id}
-              project={p}
-              onOpen={setActive}
-              activeField={filter === "All work" ? null : filter}
-            />
-          ))}
+        <div className="mt-6">
+          {feed.isPending ? (
+            <LoadingBlock />
+          ) : feed.isError ? (
+            <ErrorBlock error={feed.error} onRetry={feed.refetch} />
+          ) : (
+            <div className="grid gap-6 sm:grid-cols-2">
+              {feed.data.map((p) => (
+                <ProjectCard
+                  key={p.id}
+                  project={p}
+                  onOpen={setActive}
+                  activeField={filter === ALL ? null : filter}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -63,25 +71,22 @@ export default function Discover() {
             </span>
           </div>
           <div className="mt-4 space-y-4">
-            {matchedForYou.map(({ roleId }) => {
-              const role = getRole(roleId);
-              return (
-                <div key={roleId} className="border-b border-line pb-4 last:border-0 last:pb-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-ink">{role.title}</p>
-                      <p className="text-xs text-muted">
-                        {role.company} · {role.location}
-                      </p>
-                    </div>
-                    <ArrowUpRight size={15} className="text-muted" />
+            {matched.map((role) => (
+              <div key={role.id} className="border-b border-line pb-4 last:border-0 last:pb-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-ink">{role.title}</p>
+                    <p className="text-xs text-muted">
+                      {role.company} · {role.location}
+                    </p>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-muted">
-                    Add portfolio work and Folio will explain this match.
-                  </p>
+                  <ArrowUpRight size={15} className="text-muted" />
                 </div>
-              );
-            })}
+                <p className="mt-2 text-xs leading-relaxed text-muted">
+                  {role.match?.explanation ?? "Add portfolio work and Folio will explain this match."}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
 

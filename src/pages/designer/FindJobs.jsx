@@ -1,19 +1,19 @@
 import { useState } from "react";
 import { ChevronDown, MapPin } from "lucide-react";
 import JobCard from "../../components/JobCard.jsx";
-import { roles } from "../../data/seed.js";
+import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
+import { useJobs } from "../../api/hooks.ts";
 
-const CHIPS = ["Best match", "Full-time", "Freelance", "Remote"];
+const CHIPS = [
+  { label: "Best match", filter: "all" },
+  { label: "Full-time", filter: "full_time" },
+  { label: "Freelance", filter: "freelance" },
+  { label: "Remote", filter: "remote" },
+];
 
 export default function FindJobs() {
-  const [chip, setChip] = useState("Best match");
-
-  const shown = roles.filter((r) => {
-    if (chip === "Full-time") return r.employmentType === "Full-time";
-    if (chip === "Freelance") return r.employmentType === "Freelance";
-    if (chip === "Remote") return r.remote;
-    return true;
-  });
+  const [filter, setFilter] = useState("all");
+  const jobs = useJobs(filter);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -26,15 +26,15 @@ export default function FindJobs() {
       <div className="mt-6 flex flex-wrap items-center gap-2">
         {CHIPS.map((c) => (
           <button
-            key={c}
-            onClick={() => setChip(c)}
+            key={c.filter}
+            onClick={() => setFilter(c.filter)}
             className={`pill-btn ${
-              chip === c
+              filter === c.filter
                 ? "bg-teal text-white"
                 : "bg-white text-body border border-line hover:border-teal/40"
             }`}
           >
-            {c}
+            {c.label}
           </button>
         ))}
         <button className="pill-btn ml-1 border border-line bg-white text-body">
@@ -43,9 +43,13 @@ export default function FindJobs() {
       </div>
 
       <div className="mt-6 space-y-5">
-        {shown.map((r) => (
-          <JobCard key={r.id} role={r} hasPortfolio={false} />
-        ))}
+        {jobs.isPending ? (
+          <LoadingBlock />
+        ) : jobs.isError ? (
+          <ErrorBlock error={jobs.error} onRetry={jobs.refetch} />
+        ) : (
+          jobs.data.map((r) => <JobCard key={r.id} role={r} />)
+        )}
       </div>
     </div>
   );
