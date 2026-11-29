@@ -16,6 +16,25 @@ export const FIELDS = [
   "Art Direction",
 ];
 
+// Stable codes used by the API and the `fields` table.
+export const FIELD_CODES = {
+  Branding: "branding",
+  Packaging: "packaging",
+  "UI/UX": "ui-ux",
+  Illustration: "illustration",
+  Motion: "motion",
+  Editorial: "editorial",
+  Social: "social",
+  "3D": "3d",
+  Typography: "typography",
+  "Art Direction": "art-direction",
+};
+
+/** "packaging" → "Packaging" (falls back to the code itself). */
+export function fieldLabel(code) {
+  return FIELDS.find((label) => FIELD_CODES[label] === code) ?? code;
+}
+
 // Each field gets a soft chip colour. Keeps tags readable + on-palette.
 export const FIELD_STYLE = {
   Branding: { bg: "#E4EEEC", fg: "#15716B" },

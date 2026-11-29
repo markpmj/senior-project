@@ -4,13 +4,68 @@
 
 export type FieldName = string;
 
-export interface User {
-  name: string;
+// ── Account (GET /me — docs/phase-1-setup.md Part C) ──────────────────────
+
+export type View = "designer" | "recruiter";
+
+export interface Profile {
+  id: string;
   email: string;
+  displayName: string;
+  displayNameEn: string | null;
   initials: string;
-  location: string;
-  languages: string;
+  location: string | null;
+  languages: string[];
+  activeView: View;
+  locale: "th" | "en";
+}
+
+export interface DesignerProfile {
+  headline: string;
+  /** field code, e.g. "packaging" */
+  primaryField: string;
+  ratePerDay: number | null;
   openToWork: boolean;
+  bio: string | null;
+  aiSummary: string | null;
+}
+
+export interface CompanyMembership {
+  id: string;
+  name: string;
+  initials: string;
+  location: string | null;
+  website: string | null;
+  memberRole: "owner" | "member";
+}
+
+export interface Me {
+  profile: Profile;
+  designer: DesignerProfile | null;
+  companies: CompanyMembership[];
+}
+
+export interface UpdateMeInput {
+  displayName?: string;
+  displayNameEn?: string;
+  location?: string;
+  languages?: string[];
+  activeView?: View;
+  locale?: "th" | "en";
+}
+
+export interface CreateDesignerProfileInput {
+  displayName?: string;
+  location?: string;
+  headline: string;
+  primaryField: string;
+  ratePerDay?: number;
+}
+
+export interface CreateCompanyInput {
+  name: string;
+  location?: string;
+  website?: string;
 }
 
 export interface StyleSlice {
@@ -138,7 +193,10 @@ export interface ShortlistEntry {
 
 /** Every operation the UI needs from the backend. */
 export interface FolioApi {
-  getMe(): Promise<User>;
+  getMe(): Promise<Me>;
+  updateMe(input: UpdateMeInput): Promise<Me>;
+  createDesignerProfile(input: CreateDesignerProfileInput): Promise<Me>;
+  createCompany(input: CreateCompanyInput): Promise<Me>;
   getFeed(params: { field?: FieldName | null }): Promise<Project[]>;
   getJobs(params: { filter: JobFilter }): Promise<Job[]>;
   getMatchedForYou(): Promise<Job[]>;

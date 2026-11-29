@@ -3,8 +3,10 @@
 interface ImportMetaEnv {
   /** "mock" (default) or "http" */
   readonly VITE_API_MODE?: "mock" | "http";
-  /** n8n webhook base, e.g. https://n8n.example.com/webhook/api/v1 */
+  /** API base the browser calls: /api/v1 (dev proxy) or a full n8n webhook URL */
   readonly VITE_API_BASE_URL?: string;
+  readonly VITE_SUPABASE_URL?: string;
+  readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string;
 }
 
 interface ImportMeta {

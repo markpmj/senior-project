@@ -6,8 +6,7 @@ import Toast from "./Toast.jsx";
 import AddProjectModal from "./AddProjectModal.jsx";
 import PostRoleModal from "./PostRoleModal.jsx";
 import { useRole } from "../context/RoleContext.jsx";
-
-const RECRUITER_PATHS = ["/dashboard", "/talent", "/shortlists", "/roles"];
+import { viewForPath } from "../auth/routing.ts";
 
 export default function Layout() {
   const { role, setRole } = useRole();
@@ -18,7 +17,7 @@ export default function Layout() {
   // Keep the role (and therefore the sidebar) in sync with the current route,
   // so a direct link or a page refresh lands in the right experience.
   useEffect(() => {
-    const expected = RECRUITER_PATHS.includes(pathname) ? "recruiter" : "designer";
+    const expected = viewForPath(pathname);
     if (expected !== role) setRole(expected);
   }, [pathname, role, setRole]);
 

@@ -1,11 +1,20 @@
 // TanStack Query hooks — the only way pages and components get server data.
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "../auth/auth-context.ts";
 import { api } from "./index.ts";
-import type { FieldName, JobFilter, TalentQuery } from "./types.ts";
+import type {
+  CreateCompanyInput,
+  CreateDesignerProfileInput,
+  FieldName,
+  JobFilter,
+  Me,
+  TalentQuery,
+  UpdateMeInput,
+} from "./types.ts";
 
 export const queryKeys = {
-  me: ["me"] as const,
+  me: (userId: string | null) => ["me", userId ?? "anonymous"] as const,
   feed: (field: FieldName | null) => ["feed", field ?? "all"] as const,
   jobs: (filter: JobFilter) => ["jobs", filter] as const,
   matchedForYou: ["jobs", "matched-for-you"] as const,
@@ -18,8 +27,15 @@ export const queryKeys = {
 
 // ── Queries ───────────────────────────────────────────────────────────────
 
+/** The signed-in account. Disabled (no request) while signed out. */
 export function useMe() {
-  return useQuery({ queryKey: queryKeys.me, queryFn: () => api.getMe() });
+  const { status, user } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.me(user?.id ?? null),
+    queryFn: () => api.getMe(),
+    enabled: status === "signedIn",
+    staleTime: 60_000,
+  });
 }
 
 export function useFeed(field: FieldName | null = null) {
@@ -77,6 +93,24 @@ export function useShortlists(roleId: string | null) {
 }
 
 // ── Mutations ─────────────────────────────────────────────────────────────
+
+/** Account mutations return the updated account; put it straight in the cache. */
+function useAccountMutation<TInput>(fn: (input: TInput) => Promise<Me>) {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (me) => queryClient.setQueryData(queryKeys.me(user?.id ?? null), me),
+  });
+}
+
+export const useUpdateMe = () => useAccountMutation((input: UpdateMeInput) => api.updateMe(input));
+
+export const useCreateDesignerProfile = () =>
+  useAccountMutation((input: CreateDesignerProfileInput) => api.createDesignerProfile(input));
+
+export const useCreateCompany = () =>
+  useAccountMutation((input: CreateCompanyInput) => api.createCompany(input));
 
 export function useApplyToRole() {
   const queryClient = useQueryClient();
