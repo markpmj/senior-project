@@ -1,17 +1,20 @@
 import { useDeferredValue, useState } from "react";
-import { SlidersHorizontal, Search, ChevronDown } from "lucide-react";
+import { useOutletContext } from "react-router-dom";
+import { SlidersHorizontal, Search, ChevronDown, Plus } from "lucide-react";
 import CandidateCard from "../../components/CandidateCard.jsx";
 import CandidateModal from "../../components/CandidateModal.jsx";
 import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
 import { FIELDS } from "../../lib/fields.js";
 import { useMyRoles, useTalent } from "../../api/hooks.ts";
+import { useSelectedRole } from "./useSelectedRole.js";
 
 const ALL = "All fields";
 const CHIPS = [ALL, ...FIELDS];
 
 export default function SearchTalent() {
-  const { data: roles = [] } = useMyRoles();
-  const [selectedRoleId, setSelectedRoleId] = useState(null);
+  const { openPostRole } = useOutletContext();
+  const myRoles = useMyRoles();
+  const { roles, roleId, role, selectRole } = useSelectedRole(myRoles.data);
   const [field, setField] = useState(ALL);
   const [openOnly, setOpenOnly] = useState(false);
   const [highOnly, setHighOnly] = useState(false);
@@ -19,8 +22,6 @@ export default function SearchTalent() {
   const [activeId, setActiveId] = useState(null);
   const deferredQuery = useDeferredValue(query);
 
-  const roleId = selectedRoleId ?? roles[0]?.id;
-  const role = roles.find((r) => r.id === roleId);
   const talent = useTalent(
     roleId
       ? {
@@ -34,6 +35,24 @@ export default function SearchTalent() {
   );
   const results = talent.data ?? [];
   const activeCandidate = results.find((c) => c.designer.id === activeId) ?? null;
+
+  if (myRoles.isSuccess && roles.length === 0) {
+    return (
+      <div>
+        <p className="eyebrow">Portfolio-first search</p>
+        <h1 className="page-title mt-1">Search Talent</h1>
+        <div className="card mt-6 px-6 py-12 text-center">
+          <p className="text-[17px] font-semibold text-ink">Post a role to search against</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted">
+            Folio ranks designers by how well their published work fits one of your live briefs.
+          </p>
+          <button onClick={openPostRole} className="btn-teal mx-auto mt-5">
+            <Plus size={16} /> Post a role
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -61,7 +80,7 @@ export default function SearchTalent() {
           </div>
           <Select
             value={roleId ?? ""}
-            onChange={setSelectedRoleId}
+            onChange={selectRole}
             label="Score against role"
             options={roles.map((r) => ({ value: r.id, label: `${r.title} · ${r.company}` }))}
           />

@@ -9,27 +9,32 @@
 import {
   designers,
   projects,
-  roles,
+  roles as seedRoles,
   shortlist as seedShortlist,
-  matchedForYou as seedMatchedForYou,
   currentUser,
   getDesigner,
   getProject,
-  getRole,
 } from "../../data/seed.js";
-import { matchScore, coverageNote } from "../../lib/match.js";
+import { matchScore, coverageNote, formatSalary, tierOf } from "../../lib/match.js";
 import { computeBreakdown } from "../../lib/breakdown.ts";
 import { DEFAULT_COVER } from "../../lib/covers.ts";
 import { FIELDS } from "../../lib/fields.js";
-import { MAX_IMAGES_PER_PROJECT, imagePath, imageProblem, readImageSize } from "../../lib/images.ts";
+import {
+  MAX_IMAGES_PER_PROJECT,
+  imagePath,
+  imageProblem,
+  readImageSize,
+} from "../../lib/images.ts";
 import { ApiError } from "../apiClient.ts";
 import type {
   Candidate,
+  CreateRoleInput,
   Designer,
   DesignerSummary,
   FolioApi,
   Job,
   JobFilter,
+  Match,
   Me,
   MyRole,
   Project,
@@ -41,7 +46,13 @@ import type {
 
 type SeedDesigner = (typeof designers)[number];
 type SeedProject = (typeof projects)[number];
-type SeedRole = (typeof roles)[number];
+type SeedRole = (typeof seedRoles)[number];
+
+const EMPLOYMENT_LABEL = {
+  full_time: "Full-time",
+  contract: "Contract",
+  freelance: "Freelance",
+} as const;
 
 /** 6 designers + the signed-in user's own portfolio, as in the prototype. */
 const AUTO_SCREENED = designers.length + 1;
@@ -99,6 +110,9 @@ const store = {
   /** Uploaded files in this browser session: storage path → object URL. */
   files: new Map<string, string>(),
   nextProjectId: 1,
+  /** Every role, newest first. The demo account's company owns them all. */
+  roles: [] as Role[],
+  nextRoleId: 1,
 };
 
 /** Restore the in-memory state to the seed data (used by tests). */
@@ -111,6 +125,8 @@ export function resetMockStore(me: Me = demoMe()) {
   store.myProjects = [];
   store.files = new Map();
   store.nextProjectId = 1;
+  store.roles = seedRoles.map(seedToRole);
+  store.nextRoleId = 1;
 }
 resetMockStore();
 
@@ -118,7 +134,8 @@ const cloneMe = (): Me => JSON.parse(JSON.stringify(store.me));
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 function revokeUrl(url: string) {
-  if (url.startsWith("blob:") && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
+  if (url.startsWith("blob:") && typeof URL.revokeObjectURL === "function")
+    URL.revokeObjectURL(url);
 }
 
 function requireMyProject(projectId: string): MyProject {
@@ -214,11 +231,12 @@ function toProject(p: SeedProject): Project {
   };
 }
 
-function toRole(r: SeedRole): Role {
+function seedToRole(r: SeedRole): Role {
   return {
     id: r.id,
     title: r.title,
     company: r.company,
+    companyId: "demo-company",
     companyInitials: r.companyInitials,
     location: r.location,
     employmentType: r.employmentType,
@@ -227,23 +245,45 @@ function toRole(r: SeedRole): Role {
     fields: [...r.fields],
     brief: r.brief,
     live: r.live,
+    status: r.live ? "live" : "closed",
   };
 }
 
-function toJob(r: SeedRole): Job {
+/** The demo user's style breakdown, from their published mock projects. */
+function myBreakdown() {
+  return computeBreakdown(
+    store.myProjects.filter((p) => p.status === "published").map((p) => p.fields),
+  );
+}
+
+/** Like the server: no published work → no match. */
+function myMatch(role: Role): Match | null {
+  const breakdown = myBreakdown();
+  if (breakdown.length === 0) return null;
+  const score = matchScore({ id: store.me.profile.id, styleBreakdown: breakdown }, role);
   return {
-    ...toRole(r),
-    applied: store.applied.has(r.id),
-    saved: store.saved.has(r.id),
-    // The demo account has no portfolio yet, so there is nothing to match on.
-    match: null,
+    score,
+    tier: tierOf(score),
+    explanation: coverageNote({ styleBreakdown: breakdown }, role),
   };
 }
+
+function toJob(r: Role): Job {
+  return {
+    ...clone(r),
+    applied: store.applied.has(r.id),
+    saved: store.saved.has(r.id),
+    match: myMatch(r),
+  };
+}
+
+/** Best match first (when there is one), otherwise newest first. */
+const byMatch = (a: Job, b: Job) => (b.match?.score ?? -1) - (a.match?.score ?? -1);
 
 // ── Lookups and derived values ────────────────────────────────────────────
 
-function requireRole(roleId: string): SeedRole {
-  const role = getRole(roleId);
+function requireRole(roleId: string): Role {
+  const role = store.roles.find((r) => r.id === roleId);
   if (!role) throw new ApiError(404, "not_found", `Role "${roleId}" not found.`);
   return role;
 }
@@ -262,26 +302,87 @@ function shortlistCount(roleId: string) {
   return store.shortlist.filter((s) => s.roleId === roleId).length;
 }
 
-function toCandidate(d: SeedDesigner, r: SeedRole): Candidate {
+function toCandidate(d: SeedDesigner, r: Role): Candidate {
+  const score = matchScore(d, r);
   return {
     designer: toDesigner(d),
-    score: matchScore(d, r),
-    explanation: coverageNote(d, r),
+    score,
+    tier: tierOf(score),
+    explanation: coverageNote(d, r, "recruiter"),
     shortlisted: isShortlisted(r.id, d.id),
   };
 }
 
-function rankedCandidates(r: SeedRole): Candidate[] {
+/** Closed roles are no longer matched (the server deletes their scores). */
+function rankedCandidates(r: Role): Candidate[] {
+  if (!r.live) return [];
   return designers.map((d) => toCandidate(d, r)).sort((a, b) => b.score - a.score);
 }
 
 function filterJobs(filter: JobFilter) {
-  return roles.filter((r) => {
+  return store.roles.filter((r) => {
+    if (!r.live) return false;
     if (filter === "full_time") return r.employmentType === "Full-time";
     if (filter === "freelance") return r.employmentType === "Freelance";
     if (filter === "remote") return r.remote;
     return true;
   });
+}
+
+function toMyRole(r: Role): MyRole {
+  return {
+    ...clone(r),
+    screened: rankedCandidates(r).filter((c) => c.score >= CLEARED).length,
+    shortlisted: shortlistCount(r.id),
+  };
+}
+
+/** Same rules and error codes as api.create_role. */
+function validateRole(input: CreateRoleInput) {
+  const bad = (code: string, message: string) => new ApiError(400, code, message);
+  const companies = store.me.companies;
+  if (companies.length === 0)
+    throw new ApiError(403, "no_company", "Create or join a company first.");
+  let company = companies[0];
+  if (input.companyId) {
+    const mine = companies.find((c) => c.id === input.companyId);
+    if (!mine) throw new ApiError(403, "not_member", "You are not a member of that company.");
+    company = mine;
+  } else if (companies.length > 1) {
+    throw bad("choose_company", "Choose which company is hiring.");
+  }
+
+  const title = input.title?.trim();
+  if (!title || title.length > 120)
+    throw bad("invalid_title", "Role title is required (max 120 characters).");
+  if (!(input.employmentType in EMPLOYMENT_LABEL)) {
+    throw bad("invalid_type", "Type must be full-time, contract or freelance.");
+  }
+  const location = input.location?.trim();
+  if (!location || location.length > 80)
+    throw bad("invalid_location", "Location is required (max 80 characters).");
+  const { salaryMin: min = null, salaryMax: max = null } = input;
+  for (const n of [min, max]) {
+    if (n !== null && (!Number.isInteger(n) || n < 0))
+      throw bad("invalid_salary", "Salary must be a whole number of baht.");
+    if (n !== null && n > 10_000_000)
+      throw bad("invalid_salary", "Salary is limited to ฿10,000,000.");
+  }
+  if (min !== null && max !== null && max < min)
+    throw bad("invalid_salary", "The salary maximum is below the minimum.");
+  const unit = input.salaryUnit ?? "month";
+  if (!["month", "day", "project"].includes(unit)) {
+    throw bad("invalid_salary_unit", "Salary unit must be month, day or project.");
+  }
+  if ((input.brief ?? "").length > 2000)
+    throw bad("too_long", "The brief is limited to 2000 characters.");
+  const fields = [...new Set(input.fields ?? [])];
+  if (fields.length === 0) throw bad("invalid_fields", "Choose at least one creative field.");
+  const unknown = fields.filter((f) => !FIELDS.includes(f));
+  if (unknown.length) throw bad("invalid_fields", `Unknown creative field: ${unknown.join(", ")}`);
+  if (fields.length > 5) throw bad("invalid_fields", "Choose at most five creative fields.");
+
+  return { company, title, location, min, max, unit, fields };
 }
 
 const respond = <T>(value: T): Promise<T> => Promise.resolve(value);
@@ -399,8 +500,10 @@ export const mockApi: FolioApi = {
       throw new ApiError(400, "invalid_title", "Title is required (max 120 characters).");
     }
     const fields = [...new Set(input.fields ?? [])];
-    if (fields.length === 0) throw new ApiError(400, "invalid_fields", "Tag at least one creative field.");
-    if (fields.length > 5) throw new ApiError(400, "invalid_fields", "Tag at most five creative fields.");
+    if (fields.length === 0)
+      throw new ApiError(400, "invalid_fields", "Tag at least one creative field.");
+    if (fields.length > 5)
+      throw new ApiError(400, "invalid_fields", "Tag at most five creative fields.");
     const unknown = fields.filter((f) => !FIELDS.includes(f));
     if (unknown.length) {
       throw new ApiError(400, "invalid_fields", `Unknown creative field: ${unknown.join(", ")}`);
@@ -436,7 +539,9 @@ export const mockApi: FolioApi = {
     if (problem) throw new ApiError(400, "invalid_image", problem);
     const path = imagePath(store.me.profile.id, projectId, file.type);
     const url =
-      typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : `mock-upload://${path}`;
+      typeof URL.createObjectURL === "function"
+        ? URL.createObjectURL(file)
+        : `mock-upload://${path}`;
     store.files.set(path, url);
     return { path, ...(await readImageSize(file)) };
   },
@@ -465,7 +570,8 @@ export const mockApi: FolioApi = {
 
   async publishProject(projectId) {
     const project = requireMyProject(projectId);
-    if (!project.coverImage) throw new ApiError(400, "needs_image", "Add at least one image before publishing.");
+    if (!project.coverImage)
+      throw new ApiError(400, "needs_image", "Add at least one image before publishing.");
     if (project.fields.length === 0) {
       throw new ApiError(400, "needs_field", "Tag at least one creative field before publishing.");
     }
@@ -484,17 +590,17 @@ export const mockApi: FolioApi = {
   },
 
   async getJobs({ filter }) {
-    return respond(filterJobs(filter).map(toJob));
+    return respond(filterJobs(filter).map(toJob).sort(byMatch));
   },
 
   async getMatchedForYou() {
-    return respond(seedMatchedForYou.map(({ roleId }) => toJob(requireRole(roleId))));
+    return respond(filterJobs("all").map(toJob).sort(byMatch).slice(0, 3));
   },
 
   async getMyApplications() {
     return respond({
-      applied: roles.filter((r) => store.applied.has(r.id)).map(toJob),
-      saved: roles.filter((r) => store.saved.has(r.id)).map(toJob),
+      applied: store.roles.filter((r) => store.applied.has(r.id)).map(toJob),
+      saved: store.roles.filter((r) => store.saved.has(r.id)).map(toJob),
     });
   },
 
@@ -513,28 +619,59 @@ export const mockApi: FolioApi = {
   },
 
   async getMyRoles() {
-    const mine: MyRole[] = roles.map((r) => ({
-      ...toRole(r),
-      screened: rankedCandidates(r).filter((c) => c.score >= CLEARED).length,
-      shortlisted: shortlistCount(r.id),
-    }));
-    return respond(mine);
+    // Live roles first, like the server.
+    const live = store.roles.filter((r) => r.live);
+    const closed = store.roles.filter((r) => !r.live);
+    return respond([...live, ...closed].map(toMyRole));
+  },
+
+  async createRole(input) {
+    const { company, title, location, min, max, unit, fields } = validateRole(input);
+    const role: Role = {
+      id: `mock-role-${store.nextRoleId++}`,
+      title,
+      company: company.name,
+      companyId: company.id,
+      companyInitials: company.initials,
+      location,
+      employmentType: EMPLOYMENT_LABEL[input.employmentType],
+      remote: Boolean(input.remote),
+      salary: formatSalary(min, max, unit),
+      salaryMin: min,
+      salaryMax: max,
+      salaryUnit: unit,
+      fields: FIELDS.filter((f) => fields.includes(f)),
+      brief: input.brief?.trim() ?? "",
+      live: true,
+      status: "live",
+      publishedAt: new Date().toISOString(),
+    };
+    store.roles.unshift(role);
+    return respond(toMyRole(role));
+  },
+
+  async closeRole(roleId) {
+    const role = requireRole(roleId);
+    role.live = false;
+    role.status = "closed";
+    return respond(toMyRole(role));
   },
 
   async getDashboard(roleId) {
     const role = requireRole(roleId);
     const candidates = rankedCandidates(role);
     const shortlisted = shortlistCount(role.id);
+    const screened = role.live ? AUTO_SCREENED : 0;
     return respond({
-      role: toRole(role),
+      role: clone(role),
       stats: {
-        openRoles: roles.length,
+        openRoles: store.roles.filter((r) => r.live).length,
         strongMatches: candidates.filter((c) => c.score >= STRONG).length,
         shortlisted,
-        autoScreened: AUTO_SCREENED,
+        autoScreened: screened,
       },
       funnel: {
-        sourced: AUTO_SCREENED,
+        sourced: screened,
         cleared: candidates.filter((c) => c.score >= CLEARED).length,
         shortlisted,
       },
@@ -565,9 +702,9 @@ export const mockApi: FolioApi = {
         const r = requireRole(s.roleId);
         return {
           designer: toDesigner(d),
-          role: toRole(r),
+          role: clone(r),
           score: matchScore(d, r),
-          explanation: coverageNote(d, r),
+          explanation: coverageNote(d, r, "recruiter"),
           suggested: s.suggested,
         };
       });

@@ -6,6 +6,7 @@ import MatchBadge from "../../components/MatchBadge.jsx";
 import CandidateModal from "../../components/CandidateModal.jsx";
 import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
 import { useMyRoles, useShortlists } from "../../api/hooks.ts";
+import { features } from "../../api/index.ts";
 
 const entryKey = (s) => `${s.designer.id}-${s.role.id}`;
 
@@ -25,6 +26,22 @@ export default function Shortlists() {
         shortlisted: true,
       }
     : null;
+
+  if (!features.pipeline) {
+    return (
+      <div>
+        <p className="eyebrow">Saved candidates</p>
+        <h1 className="page-title mt-1">Shortlists</h1>
+        <div className="card mt-6 px-6 py-14 text-center">
+          <p className="text-[17px] font-semibold text-ink">Shortlists are coming soon</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted">
+            Your roles are already matched against every portfolio — see them on the Dashboard and
+            in Search Talent. Saving candidates to a shortlist arrives in the next update.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>

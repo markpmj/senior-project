@@ -283,3 +283,6 @@ delete from auth.users where id in (select id from public.profiles where is_demo
 
 This removes the 6 demo designers and, by cascade, their profiles, projects and
 breakdowns. Real accounts are untouched.
+
+If you also loaded the Phase 3 demo roles, remove the demo companies first —
+see [Phase 3 Part E](phase-3-setup.md#part-e--removing-the-demo-roles).

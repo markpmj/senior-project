@@ -3,6 +3,7 @@ import Avatar from "./Avatar.jsx";
 import FieldTag from "./FieldTag.jsx";
 import { useRole } from "../context/RoleContext.jsx";
 import { useApplyToRole, useSetRoleSaved } from "../api/hooks.ts";
+import { features } from "../api/index.ts";
 
 // A job/brief card on the designer "Find Jobs" and "Applications" pages.
 // Fit is described in the WHY block rather than scored with a number.
@@ -77,28 +78,32 @@ export default function JobCard({ role }) {
         <span className="flex items-center gap-2 text-[15px] font-medium text-ink">
           <Banknote size={16} className="text-muted" /> {role.salary}
         </span>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={toggleSave}
-            disabled={save.isPending}
-            className={`grid h-10 w-10 place-items-center rounded-full border transition ${
-              role.saved
-                ? "border-teal bg-teal-wash text-teal"
-                : "border-line text-muted hover:border-teal/40 hover:text-teal"
-            }`}
-            aria-label={role.saved ? "Remove from saved" : "Save brief"}
-            aria-pressed={role.saved}
-          >
-            <Heart size={16} fill={role.saved ? "#15716B" : "none"} />
-          </button>
-          <button
-            onClick={applyNow}
-            disabled={role.applied || apply.isPending}
-            className="btn-teal disabled:opacity-60"
-          >
-            {role.applied ? "Applied" : "Apply"}
-          </button>
-        </div>
+        {!features.pipeline ? (
+          <span className="text-xs font-medium text-muted">Applying opens soon</span>
+        ) : (
+          <div className="flex items-center gap-3">
+            <button
+              onClick={toggleSave}
+              disabled={save.isPending}
+              className={`grid h-10 w-10 place-items-center rounded-full border transition ${
+                role.saved
+                  ? "border-teal bg-teal-wash text-teal"
+                  : "border-line text-muted hover:border-teal/40 hover:text-teal"
+              }`}
+              aria-label={role.saved ? "Remove from saved" : "Save brief"}
+              aria-pressed={role.saved}
+            >
+              <Heart size={16} fill={role.saved ? "#15716B" : "none"} />
+            </button>
+            <button
+              onClick={applyNow}
+              disabled={role.applied || apply.isPending}
+              className="btn-teal disabled:opacity-60"
+            >
+              {role.applied ? "Applied" : "Apply"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

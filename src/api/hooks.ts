@@ -7,6 +7,7 @@ import type {
   CreateCompanyInput,
   CreateDesignerProfileInput,
   CreateProjectInput,
+  CreateRoleInput,
   FieldName,
   JobFilter,
   Me,
@@ -127,11 +128,13 @@ export const useCreateCompany = () =>
 
 // ── Portfolio mutations ───────────────────────────────────────────────────
 
+/** Publishing or deleting work changes the feed, the breakdown and every match. */
 function useInvalidatePortfolio() {
   const queryClient = useQueryClient();
   return () => {
-    queryClient.invalidateQueries({ queryKey: ["portfolio"] });
-    queryClient.invalidateQueries({ queryKey: ["feed"] });
+    for (const key of [["portfolio"], ["feed"], ["jobs"], ["dashboard"], ["talent"], ["roles"]]) {
+      queryClient.invalidateQueries({ queryKey: key });
+    }
   };
 }
 
@@ -161,7 +164,11 @@ export class SavedAsDraftError extends Error {
 export function usePublishNewProject(onStep?: (step: PublishStep) => void) {
   const invalidate = useInvalidatePortfolio();
   return useMutation({
-    mutationFn: async ({ images, coverIndex = 0, ...input }: NewProjectInput): Promise<MyProject> => {
+    mutationFn: async ({
+      images,
+      coverIndex = 0,
+      ...input
+    }: NewProjectInput): Promise<MyProject> => {
       onStep?.({ stage: "creating" });
       const project = await api.createProject(input);
       try {
@@ -197,6 +204,36 @@ export function useDeleteProject() {
     onSettled: invalidate,
   });
 }
+
+// ── Role mutations (recruiter) ────────────────────────────────────────────
+
+/** A role change rescores candidates and changes Find Jobs for everyone. */
+function useInvalidateRoles() {
+  const queryClient = useQueryClient();
+  return () => {
+    for (const key of [["roles"], ["dashboard"], ["talent"], ["jobs"]]) {
+      queryClient.invalidateQueries({ queryKey: key });
+    }
+  };
+}
+
+export function useCreateRole() {
+  const invalidate = useInvalidateRoles();
+  return useMutation({
+    mutationFn: (input: CreateRoleInput) => api.createRole(input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useCloseRole() {
+  const invalidate = useInvalidateRoles();
+  return useMutation({
+    mutationFn: (roleId: string) => api.closeRole(roleId),
+    onSuccess: invalidate,
+  });
+}
+
+// ── Pipeline mutations (Phase 4) ──────────────────────────────────────────
 
 export function useApplyToRole() {
   const queryClient = useQueryClient();

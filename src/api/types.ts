@@ -169,18 +169,32 @@ export interface UploadedImage {
   height: number | null;
 }
 
+// ── Roles and matching (Phase 3 — docs/phase-3-setup.md Part C) ───────────
+
+export type EmploymentType = "full_time" | "contract" | "freelance";
+export type SalaryUnit = "month" | "day" | "project";
+export type MatchTier = "strong" | "good" | "possible" | "stretch";
+
 export interface Role {
   id: string;
   title: string;
   company: string;
+  companyId?: string;
   companyInitials: string;
   location: string;
+  /** Display label: "Full-time", "Contract" or "Freelance". */
   employmentType: string;
   remote: boolean;
+  /** Display text, e.g. "฿45,000 – 65,000 / month". */
   salary: string;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  salaryUnit?: SalaryUnit;
   fields: FieldName[];
   brief: string;
   live: boolean;
+  status?: "draft" | "live" | "closed";
+  publishedAt?: string | null;
 }
 
 /** A role as seen by its company: with screening counts. */
@@ -190,8 +204,24 @@ export interface MyRole extends Role {
   shortlisted: number;
 }
 
+export interface CreateRoleInput {
+  /** Needed only when the user belongs to more than one company. */
+  companyId?: string;
+  title: string;
+  employmentType: EmploymentType;
+  location: string;
+  remote?: boolean;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  salaryUnit?: SalaryUnit;
+  /** Field labels (e.g. "Packaging"); 1–5. */
+  fields: FieldName[];
+  brief?: string;
+}
+
 export interface Match {
   score: number;
+  tier?: MatchTier;
   explanation: string;
 }
 
@@ -213,6 +243,7 @@ export interface Applications {
 export interface Candidate {
   designer: Designer;
   score: number;
+  tier?: MatchTier;
   explanation: string;
   shortlisted: boolean;
 }
@@ -260,7 +291,10 @@ export interface FolioApi {
   createProject(input: CreateProjectInput): Promise<MyProject>;
   /** Upload to storage (not n8n): <user id>/<project id>/<random>.<ext>. */
   uploadProjectImage(projectId: string, file: File): Promise<UploadedImage>;
-  addProjectMedia(projectId: string, image: UploadedImage & { isCover?: boolean }): Promise<MyProject>;
+  addProjectMedia(
+    projectId: string,
+    image: UploadedImage & { isCover?: boolean },
+  ): Promise<MyProject>;
   publishProject(projectId: string): Promise<MyProject>;
   /** Deletes the project and its stored images. */
   deleteProject(projectId: string): Promise<void>;
@@ -270,6 +304,9 @@ export interface FolioApi {
   applyToRole(roleId: string): Promise<void>;
   setRoleSaved(roleId: string, saved: boolean): Promise<void>;
   getMyRoles(): Promise<MyRole[]>;
+  /** Posts a live role; it is scored against every designer straight away. */
+  createRole(input: CreateRoleInput): Promise<MyRole>;
+  closeRole(roleId: string): Promise<MyRole>;
   getDashboard(roleId: string): Promise<Dashboard>;
   searchTalent(query: TalentQuery): Promise<Candidate[]>;
   getShortlists(params: { roleId?: string | null }): Promise<ShortlistEntry[]>;
