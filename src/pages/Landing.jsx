@@ -105,7 +105,7 @@ export default function Landing() {
           <div className="relative mx-auto w-full max-w-md">
             {hero && (
               <div className="card overflow-hidden">
-                <Cover gradient={hero.cover} label={hero.fields[0]} className="h-48 w-full" />
+                <Cover gradient={hero.cover} image={hero.coverImage} alt={hero.title} label={hero.fields[0]} className="h-48 w-full" />
                 <div className="p-5">
                   <h3 className="text-[17px] font-semibold">{hero.title}</h3>
                   <div className="mt-2 flex items-center gap-2 text-sm text-muted">
@@ -123,7 +123,7 @@ export default function Landing() {
 
             {heroSide && (
               <div className="absolute -left-10 -top-8 hidden w-40 rotate-[-7deg] card overflow-hidden shadow-pop sm:block">
-                <Cover gradient={heroSide.cover} label={heroSide.fields[0]} className="h-20 w-full" />
+                <Cover gradient={heroSide.cover} image={heroSide.coverImage} alt={heroSide.title} label={heroSide.fields[0]} className="h-20 w-full" />
                 <div className="p-3">
                   <p className="truncate text-xs font-semibold">{heroSide.title}</p>
                 </div>
@@ -282,7 +282,7 @@ export default function Landing() {
                 onClick={() => enter("designer")}
                 className="group card overflow-hidden text-left transition hover:-translate-y-0.5 hover:shadow-pop"
               >
-                <Cover gradient={p.cover} label={p.fields[0]} className="h-44 w-full" />
+                <Cover gradient={p.cover} image={p.coverImage} alt={p.title} label={p.fields[0]} className="h-44 w-full" />
                 <div className="flex items-center justify-between p-4">
                   <div className="min-w-0">
                     <p className="truncate text-[15px] font-semibold">{p.title}</p>

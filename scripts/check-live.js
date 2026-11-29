@@ -52,6 +52,13 @@ async function step(name, fn) {
   }
 }
 
+let portfolioLive = false;
+// 1×1 transparent PNG used to test uploads.
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
 const api = (env.N8N_API_URL ?? "").replace(/\/+$/, "");
 const supabaseUrl = (env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const publishable = env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -109,6 +116,34 @@ if (!failed) {
     record("ok", "GET /me with a fake token → 401", "tokens are verified with Supabase");
   });
 
+  // Phase 2 — portfolio workflow (warning, not failure, until it's set up)
+  await step("GET /feed signed out", async () => {
+    const res = await request(`${api}/feed?limit=3`);
+    if (res.status === 404) {
+      record("warn", "Portfolio API not live yet", "GET /feed → 404: import and activate the Phase 2 workflow (docs/phase-2-setup.md)");
+      return;
+    }
+    if (res.status !== 200 || !Array.isArray(res.json?.data?.items)) {
+      throw new Error(`expected 200 with data.items, got HTTP ${res.status} ${res.text.slice(0, 160)}`);
+    }
+    portfolioLive = true;
+    record("ok", "GET /feed signed out → 200", `${res.json.data.items.length} item(s) on the first page — the feed is public`);
+  });
+  if (portfolioLive) {
+    // Every portfolio write must be a fixed path. A 404 here means an older
+    // copy of the workflow (with `/projects/:id/...` paths) is still active.
+    for (const path of ["/projects", "/projects/media", "/projects/publish", "/projects/delete"]) {
+      await step(`POST ${path} without token → 401`, async () => {
+        const res = await request(`${api}${path}`, { method: "POST", body: {} });
+        if (res.status === 404) {
+          throw new Error("HTTP 404 — webhook missing: re-import n8n/workflows/folio-api-portfolio.json (docs/phase-2-setup.md)");
+        }
+        if (res.status !== 401) throw new Error(`expected 401, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
+        record("ok", `POST ${path} without token → 401`);
+      });
+    }
+  }
+
   // ── 4. CORS (only matters for a deployed site; dev uses the Vite proxy) ──
   const origin = env.CHECK_CORS_ORIGIN;
   if (origin) {
@@ -137,6 +172,7 @@ if (!failed) {
     record("skip", "Skipped", "set SMOKE_TEST_EMAIL and SMOKE_TEST_PASSWORD in .env.local to test log-in and the API");
   } else {
     let token;
+    let userId;
     await step("Log in", async () => {
       const res = await request(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
         method: "POST",
@@ -147,6 +183,7 @@ if (!failed) {
         throw new Error(`HTTP ${res.status} ${res.json?.msg ?? res.json?.error_description ?? res.text.slice(0, 120)}`);
       }
       token = res.json.access_token;
+      userId = res.json.user?.id;
       record("ok", "Log in", email);
     });
 
@@ -220,7 +257,111 @@ if (!failed) {
         } else {
           record("ok", "POST /onboarding/company", "skipped — test account already has a company (not repeated to avoid duplicates)");
         }
+
+        if (portfolioLive) await portfolioFlow({ auth, token, userId });
       }
+    }
+  }
+}
+
+// ── Phase 2: create → upload → attach → publish → feed → delete (cleans up) ──
+async function portfolioFlow({ auth, token, userId }) {
+  console.log("\nPortfolio flow (test account — everything is deleted again)");
+  const storageHeaders = { apikey: publishable, Authorization: `Bearer ${token}` };
+  let projectId;
+  let imagePath;
+
+  try {
+    await step("GET /me/projects", async () => {
+      const res = await request(`${api}/me/projects`, { headers: auth });
+      if (res.status !== 200 || !Array.isArray(res.json?.data?.projects)) {
+        throw new Error(`HTTP ${res.status} ${res.text.slice(0, 160)}`);
+      }
+      const t = res.json.data.totals;
+      record("ok", "GET /me/projects", `${t.published} published, ${t.drafts} draft(s)`);
+    });
+
+    await step("POST /projects → draft", async () => {
+      const res = await request(`${api}/projects`, {
+        method: "POST",
+        headers: auth,
+        body: { title: "check:live smoke test", fields: ["Branding"], tools: ["Smoke"] },
+      });
+      if (res.status !== 201 || res.json?.data?.status !== "draft") {
+        throw new Error(`expected 201 draft, got HTTP ${res.status} ${res.text.slice(0, 160)}`);
+      }
+      projectId = res.json.data.id;
+      record("ok", "POST /projects → 201 draft");
+    });
+    if (!projectId || !userId) return;
+
+    await step("Upload outside own folder is refused", async () => {
+      const res = await fetch(
+        `${supabaseUrl}/storage/v1/object/project-media/00000000-0000-0000-0000-000000000000/${projectId}/smoke.png`,
+        { method: "POST", headers: { ...storageHeaders, "Content-Type": "image/png" }, body: TINY_PNG, signal: AbortSignal.timeout(15000) },
+      );
+      if (res.ok) throw new Error("upload into another user's folder was ACCEPTED — check the storage policies");
+      record("ok", "Upload outside own folder is refused", `HTTP ${res.status}`);
+    });
+
+    await step("Upload image to own folder", async () => {
+      const path = `${userId}/${projectId}/smoke.png`;
+      const res = await fetch(`${supabaseUrl}/storage/v1/object/project-media/${path}`, {
+        method: "POST",
+        headers: { ...storageHeaders, "Content-Type": "image/png" },
+        body: TINY_PNG,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 160)}`);
+      imagePath = path;
+      record("ok", "Upload image to own folder", "storage policies allow it");
+    });
+    if (!imagePath) return;
+
+    await step("POST /projects/media", async () => {
+      const res = await request(`${api}/projects/media`, {
+        method: "POST",
+        headers: auth,
+        body: { projectId, path: imagePath, width: 1, height: 1 },
+      });
+      if (res.status !== 200 || res.json?.data?.coverPath !== imagePath) {
+        throw new Error(`expected the image as cover, got HTTP ${res.status} ${res.text.slice(0, 160)}`);
+      }
+      record("ok", "POST /projects/media", "first image became the cover");
+    });
+
+    await step("POST /projects/publish", async () => {
+      const res = await request(`${api}/projects/publish`, { method: "POST", headers: auth, body: { projectId } });
+      if (res.status !== 200 || res.json?.data?.status !== "published") {
+        throw new Error(`HTTP ${res.status} ${res.text.slice(0, 160)}`);
+      }
+      record("ok", "POST /projects/publish", "published");
+    });
+
+    await step("Published project is in the public feed", async () => {
+      const res = await request(`${api}/feed?limit=10`);
+      if (!res.json?.data?.items?.some((p) => p.id === projectId)) throw new Error("not found on the first feed page");
+      record("ok", "Published project is in the public feed");
+    });
+  } finally {
+    if (projectId) {
+      await step("POST /projects/delete", async () => {
+        const res = await request(`${api}/projects/delete`, { method: "POST", headers: auth, body: { projectId } });
+        if (res.status !== 200) throw new Error(`HTTP ${res.status} ${res.text.slice(0, 160)} — delete "check:live smoke test" by hand`);
+        record("ok", "POST /projects/delete", `returned ${res.json.data.mediaPaths.length} file path(s) to clean up`);
+      });
+    }
+    if (imagePath) {
+      await step("Delete uploaded image", async () => {
+        const res = await fetch(`${supabaseUrl}/storage/v1/object/project-media`, {
+          method: "DELETE",
+          headers: { ...storageHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ prefixes: [imagePath] }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 160)}`);
+        record("ok", "Delete uploaded image", "storage cleaned up");
+      });
     }
   }
 }

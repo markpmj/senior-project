@@ -1,56 +1,24 @@
 // @vitest-environment node
 //
-// Runs the real migration in PGlite (Postgres compiled to WASM) — no Docker
-// needed — with a minimal stand-in for Supabase's `auth` schema.
+// Runs the real migrations in PGlite (Postgres compiled to WASM) — no Docker
+// needed — with a stand-in for Supabase's auth and storage (helpers.ts).
 
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-
-const migrationsDir = join(__dirname, "..", "migrations");
-
-const AUTH_STUB = `
-  create schema auth;
-  create table auth.users (
-    id uuid primary key,
-    email text,
-    raw_user_meta_data jsonb not null default '{}'
-  );
-  create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
-`;
-
-type Envelope = {
-  status: number;
-  body: { data?: Record<string, unknown>; error?: { code: string; message: string } };
-};
+import { addUser as addUserTo, apiCaller, createDb, type Envelope } from "./helpers.ts";
 
 let db: PGlite;
-
-async function call(fn: string, ...args: unknown[]): Promise<Envelope> {
-  const params = args.map((_, i) => `$${i + 1}`).join(", ");
-  const res = await db.query<{ r: Envelope }>(`select api.${fn}(${params}) as r`, args);
-  return res.rows[0].r;
-}
-
-async function addUser(id: string, email: string, displayName?: string) {
-  await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`, [
-    id,
-    email,
-    displayName ? { display_name: displayName } : {},
-  ]);
-}
+let call: (fn: string, ...args: unknown[]) => Promise<Envelope>;
+const addUser = (id: string, email: string, displayName?: string) =>
+  addUserTo(db, id, email, displayName);
 
 const DESIGNER = "00000000-0000-0000-0000-000000000001";
 const RECRUITER = "00000000-0000-0000-0000-000000000002";
 const NOBODY = "00000000-0000-0000-0000-0000000000ff";
 
 beforeAll(async () => {
-  db = new PGlite();
-  await db.exec(AUTH_STUB);
-  for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(join(migrationsDir, file), "utf8"));
-  }
+  db = await createDb();
+  call = apiCaller(db);
   await addUser(DESIGNER, "nat@example.com", "ณัฐวดี ศรีสุข");
   await addUser(RECRUITER, "hr@siamkitchen.example");
 });

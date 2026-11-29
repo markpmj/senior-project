@@ -18,6 +18,10 @@ import {
   getRole,
 } from "../../data/seed.js";
 import { matchScore, coverageNote } from "../../lib/match.js";
+import { computeBreakdown } from "../../lib/breakdown.ts";
+import { DEFAULT_COVER } from "../../lib/covers.ts";
+import { FIELDS } from "../../lib/fields.js";
+import { MAX_IMAGES_PER_PROJECT, imagePath, imageProblem, readImageSize } from "../../lib/images.ts";
 import { ApiError } from "../apiClient.ts";
 import type {
   Candidate,
@@ -32,6 +36,7 @@ import type {
   ProjectSummary,
   Role,
   ShortlistEntry,
+  MyProject,
 } from "../types.ts";
 
 type SeedDesigner = (typeof designers)[number];
@@ -89,6 +94,11 @@ const store = {
   applied: new Set<string>(),
   saved: new Set<string>(),
   me: demoMe(),
+  /** The demo user's own projects (starts empty, like a fresh account). */
+  myProjects: [] as MyProject[],
+  /** Uploaded files in this browser session: storage path → object URL. */
+  files: new Map<string, string>(),
+  nextProjectId: 1,
 };
 
 /** Restore the in-memory state to the seed data (used by tests). */
@@ -97,10 +107,64 @@ export function resetMockStore(me: Me = demoMe()) {
   store.applied = new Set();
   store.saved = new Set();
   store.me = me;
+  for (const url of store.files.values()) revokeUrl(url);
+  store.myProjects = [];
+  store.files = new Map();
+  store.nextProjectId = 1;
 }
 resetMockStore();
 
 const cloneMe = (): Me => JSON.parse(JSON.stringify(store.me));
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+function revokeUrl(url: string) {
+  if (url.startsWith("blob:") && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
+}
+
+function requireMyProject(projectId: string): MyProject {
+  const project = store.myProjects.find((p) => p.id === projectId);
+  if (!project) throw new ApiError(404, "not_found", "Project not found.");
+  return project;
+}
+
+/** The demo user as shown on their own project cards in the feed. */
+function myDesignerCard(): DesignerSummary {
+  const { profile, designer } = store.me;
+  const published = store.myProjects.filter((p) => p.status === "published");
+  const breakdown = computeBreakdown(published.map((p) => p.fields));
+  return {
+    id: profile.id,
+    name: profile.displayName,
+    nameEn: profile.displayNameEn ?? profile.displayName,
+    initials: profile.initials,
+    title: designer?.headline ?? "Designer",
+    recruiterTitle: designer?.headline ?? "Designer",
+    primaryField: breakdown[0]?.field ?? "Branding",
+    location: profile.location ?? "",
+    rate: designer?.ratePerDay ?? 0,
+    languages: profile.languages.join(" · "),
+    openToWork: designer?.openToWork ?? true,
+    fields: breakdown.map((b) => b.field),
+  };
+}
+
+function myProjectInFeed(p: MyProject): Project {
+  return {
+    id: p.id,
+    title: p.title,
+    fields: p.fields,
+    cover: p.cover,
+    coverImage: p.coverImage,
+    designer: myDesignerCard(),
+    appreciations: p.appreciations,
+    views: p.views,
+    role: p.role,
+    fieldDepth: 0,
+    description: p.description,
+    tools: p.tools,
+    linkUrl: p.linkUrl,
+  };
+}
 
 // ── Mapping seed records to API shapes ─────────────────────────────────────
 
@@ -299,8 +363,124 @@ export const mockApi: FolioApi = {
   },
 
   async getFeed({ field }) {
+    const mine = store.myProjects
+      .filter((p) => p.status === "published" && (!field || p.fields.includes(field)))
+      .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))
+      .map(myProjectInFeed);
     const shown = field ? projects.filter((p) => p.fields.includes(field)) : projects;
-    return respond(shown.map(toProject));
+    return respond([...mine, ...shown.map(toProject)]);
+  },
+
+  async getMyPortfolio() {
+    if (!store.me.designer) {
+      throw new ApiError(403, "no_designer_profile", "Create a designer profile first.");
+    }
+    const published = store.myProjects.filter((p) => p.status === "published");
+    return respond(
+      clone({
+        projects: [...store.myProjects].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        breakdown: computeBreakdown(published.map((p) => p.fields)),
+        totals: {
+          published: published.length,
+          drafts: store.myProjects.length - published.length,
+          views: published.reduce((sum, p) => sum + p.views, 0),
+          appreciations: published.reduce((sum, p) => sum + p.appreciations, 0),
+        },
+      }),
+    );
+  },
+
+  async createProject(input) {
+    if (!store.me.designer) {
+      throw new ApiError(403, "no_designer_profile", "Create a designer profile first.");
+    }
+    const title = input.title?.trim();
+    if (!title || title.length > 120) {
+      throw new ApiError(400, "invalid_title", "Title is required (max 120 characters).");
+    }
+    const fields = [...new Set(input.fields ?? [])];
+    if (fields.length === 0) throw new ApiError(400, "invalid_fields", "Tag at least one creative field.");
+    if (fields.length > 5) throw new ApiError(400, "invalid_fields", "Tag at most five creative fields.");
+    const unknown = fields.filter((f) => !FIELDS.includes(f));
+    if (unknown.length) {
+      throw new ApiError(400, "invalid_fields", `Unknown creative field: ${unknown.join(", ")}`);
+    }
+    if (input.linkUrl && !/^https?:\/\//i.test(input.linkUrl)) {
+      throw new ApiError(400, "invalid_link", "Project link must start with http:// or https://.");
+    }
+
+    const project: MyProject = {
+      id: `mock-project-${store.nextProjectId++}`,
+      title,
+      description: input.description?.trim() ?? "",
+      role: input.role?.trim() ?? "",
+      tools: [...new Set((input.tools ?? []).map((t) => t.trim()).filter(Boolean))].slice(0, 12),
+      linkUrl: input.linkUrl?.trim() || null,
+      fields: FIELDS.filter((f) => fields.includes(f)),
+      status: "draft",
+      cover: DEFAULT_COVER,
+      coverImage: null,
+      media: [],
+      appreciations: 0,
+      views: 0,
+      publishedAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    store.myProjects.push(project);
+    return respond(clone(project));
+  },
+
+  async uploadProjectImage(projectId, file) {
+    requireMyProject(projectId);
+    const problem = imageProblem(file);
+    if (problem) throw new ApiError(400, "invalid_image", problem);
+    const path = imagePath(store.me.profile.id, projectId, file.type);
+    const url =
+      typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : `mock-upload://${path}`;
+    store.files.set(path, url);
+    return { path, ...(await readImageSize(file)) };
+  },
+
+  async addProjectMedia(projectId, image) {
+    const project = requireMyProject(projectId);
+    const url = store.files.get(image.path);
+    if (!url || !image.path.startsWith(`${store.me.profile.id}/${projectId}/`)) {
+      throw new ApiError(400, "invalid_path", "Upload the image to your project folder first.");
+    }
+    if (project.media.length >= MAX_IMAGES_PER_PROJECT) {
+      throw new ApiError(400, "too_many_images", "A project can have at most 10 images.");
+    }
+    if (!project.media.some((m) => m.path === image.path)) {
+      project.media.push({
+        id: `${projectId}-media-${project.media.length + 1}`,
+        path: image.path,
+        url,
+        width: image.width,
+        height: image.height,
+      });
+    }
+    if (!project.coverImage || image.isCover) project.coverImage = url;
+    return respond(clone(project));
+  },
+
+  async publishProject(projectId) {
+    const project = requireMyProject(projectId);
+    if (!project.coverImage) throw new ApiError(400, "needs_image", "Add at least one image before publishing.");
+    if (project.fields.length === 0) {
+      throw new ApiError(400, "needs_field", "Tag at least one creative field before publishing.");
+    }
+    project.status = "published";
+    project.publishedAt ??= new Date().toISOString();
+    return respond(clone(project));
+  },
+
+  async deleteProject(projectId) {
+    const project = requireMyProject(projectId);
+    store.myProjects = store.myProjects.filter((p) => p.id !== projectId);
+    for (const m of project.media) {
+      revokeUrl(m.url);
+      store.files.delete(m.path);
+    }
   },
 
   async getJobs({ filter }) {

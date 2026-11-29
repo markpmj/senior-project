@@ -133,3 +133,66 @@ describe("mock backend", () => {
     expect((await mockApi.getMe()).companies).toHaveLength(1);
   });
 });
+
+describe("mock portfolio", () => {
+  const png = (name = "work.png") => new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+
+  it("starts empty, like a fresh account", async () => {
+    const portfolio = await mockApi.getMyPortfolio();
+    expect(portfolio.projects).toEqual([]);
+    expect(portfolio.breakdown).toEqual([]);
+    expect(portfolio.totals).toEqual({ published: 0, drafts: 0, views: 0, appreciations: 0 });
+  });
+
+  it("validates new projects like the real API", async () => {
+    await expect(mockApi.createProject({ title: " ", fields: ["Branding"] })).rejects.toMatchObject({
+      code: "invalid_title",
+    });
+    await expect(mockApi.createProject({ title: "X", fields: [] })).rejects.toMatchObject({ code: "invalid_fields" });
+    await expect(mockApi.createProject({ title: "X", fields: ["Knitting"] })).rejects.toMatchObject({
+      code: "invalid_fields",
+    });
+  });
+
+  it("creates, uploads, publishes and shows the project at the top of Discover", async () => {
+    const draft = await mockApi.createProject({ title: "Mango Chili", fields: ["Packaging", "Branding"] });
+    expect(draft.fields).toEqual(["Branding", "Packaging"]); // taxonomy order
+    await expect(mockApi.publishProject(draft.id)).rejects.toMatchObject({ code: "needs_image" });
+
+    const upload = await mockApi.uploadProjectImage(draft.id, png());
+    expect(upload.path).toMatch(new RegExp(`^demo-user/${draft.id}/[A-Za-z0-9_-]+\\.png$`));
+    const withImage = await mockApi.addProjectMedia(draft.id, upload);
+    expect(withImage.coverImage).toBeTruthy();
+
+    const published = await mockApi.publishProject(draft.id);
+    expect(published.status).toBe("published");
+
+    const feed = await mockApi.getFeed({});
+    expect(feed[0]).toMatchObject({ id: draft.id, title: "Mango Chili", designer: { name: "Demo User" } });
+    const portfolio = await mockApi.getMyPortfolio();
+    expect(portfolio.breakdown).toEqual([
+      { field: "Branding", pct: 50 },
+      { field: "Packaging", pct: 50 },
+    ]);
+    expect(portfolio.totals.published).toBe(1);
+  });
+
+  it("rejects bad uploads and unknown paths", async () => {
+    const draft = await mockApi.createProject({ title: "X", fields: ["Branding"] });
+    const gif = new File([new Uint8Array([1])], "anim.gif", { type: "image/gif" });
+    await expect(mockApi.uploadProjectImage(draft.id, gif)).rejects.toMatchObject({ code: "invalid_image" });
+    await expect(
+      mockApi.addProjectMedia(draft.id, { path: `demo-user/${draft.id}/never-uploaded.png`, width: 1, height: 1 }),
+    ).rejects.toMatchObject({ code: "invalid_path" });
+  });
+
+  it("deletes a project and removes it from Discover", async () => {
+    const draft = await mockApi.createProject({ title: "Gone soon", fields: ["Motion"] });
+    await mockApi.addProjectMedia(draft.id, await mockApi.uploadProjectImage(draft.id, png()));
+    await mockApi.publishProject(draft.id);
+    await mockApi.deleteProject(draft.id);
+    expect((await mockApi.getFeed({})).some((p) => p.id === draft.id)).toBe(false);
+    expect((await mockApi.getMyPortfolio()).projects).toEqual([]);
+    await expect(mockApi.deleteProject(draft.id)).rejects.toMatchObject({ status: 404 });
+  });
+});

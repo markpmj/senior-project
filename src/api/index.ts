@@ -8,15 +8,35 @@ import { getAccessToken, refreshAccessToken, supabase } from "../lib/supabase.ts
 import { createApiClient } from "./apiClient.ts";
 import { createHttpApi } from "./httpApi.ts";
 import { mockApi } from "./mock/backend.ts";
+import { createSupabaseStorage } from "./storage.ts";
 import type { FolioApi } from "./types.ts";
 
-/** Operations served by n8n today (Phase 1: accounts). Extend per phase. */
-export const LIVE_OPERATIONS = [
+type Operation = keyof FolioApi;
+
+/** Phase 1 — accounts (workflow "Folio API"). */
+export const PHASE_1_OPERATIONS = [
   "getMe",
   "updateMe",
   "createDesignerProfile",
   "createCompany",
-] as const satisfies readonly (keyof FolioApi)[];
+] as const satisfies readonly Operation[];
+
+/** Phase 2 — portfolio (workflow "Folio API · Portfolio" + Storage). */
+export const PHASE_2_OPERATIONS = [
+  "getFeed",
+  "getMyPortfolio",
+  "createProject",
+  "uploadProjectImage",
+  "addProjectMedia",
+  "publishProject",
+  "deleteProject",
+] as const satisfies readonly Operation[];
+
+/**
+ * Operations served by the real backend in http mode. Add a phase's list once
+ * its n8n workflow is live (check with `npm run check:live`).
+ */
+export const LIVE_OPERATIONS: readonly Operation[] = [...PHASE_1_OPERATIONS, ...PHASE_2_OPERATIONS];
 
 function createApi(): FolioApi {
   if (import.meta.env.VITE_API_MODE !== "http") return mockApi;
@@ -35,6 +55,7 @@ function createApi(): FolioApi {
       getToken: getAccessToken,
       onUnauthorized: refreshAccessToken,
     }),
+    createSupabaseStorage(supabase),
   );
 
   const live: Partial<FolioApi> = {};

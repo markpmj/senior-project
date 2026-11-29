@@ -12,7 +12,13 @@ export default function ProjectCard({ project, onOpen, activeField }) {
       onClick={() => onOpen(project)}
       className="group card overflow-hidden text-left transition hover:-translate-y-0.5 hover:shadow-pop"
     >
-      <Cover gradient={project.cover} label={project.fields[0]} className="h-56 w-full" />
+      <Cover
+        gradient={project.cover}
+        image={project.coverImage}
+        alt={project.title}
+        label={project.fields[0]}
+        className="h-56 w-full"
+      />
       <div className="p-5">
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-[19px] font-semibold leading-snug text-ink">

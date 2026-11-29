@@ -92,7 +92,10 @@ export interface ProjectSummary {
   id: string;
   title: string;
   fields: FieldName[];
+  /** CSS gradient — shown when there is no cover image (demo projects). */
   cover: string;
+  /** Public URL of the cover image, if one was uploaded. */
+  coverImage?: string | null;
 }
 
 export interface Designer extends DesignerSummary {
@@ -109,6 +112,61 @@ export interface Project extends ProjectSummary {
   role: string;
   fieldDepth: number;
   description: string;
+  tools?: string[];
+  linkUrl?: string | null;
+}
+
+// ── Portfolio (Phase 2 — docs/phase-2-setup.md Part C) ─────────────────────
+
+export interface MediaItem {
+  id: string;
+  path: string;
+  /** Public URL of the image. */
+  url: string;
+  width: number | null;
+  height: number | null;
+}
+
+/** A project as its owner sees it (drafts included). */
+export interface MyProject {
+  id: string;
+  title: string;
+  description: string;
+  role: string;
+  tools: string[];
+  linkUrl: string | null;
+  fields: FieldName[];
+  status: "draft" | "published";
+  cover: string;
+  coverImage: string | null;
+  media: MediaItem[];
+  appreciations: number;
+  views: number;
+  publishedAt: string | null;
+  createdAt: string;
+}
+
+export interface MyPortfolio {
+  projects: MyProject[];
+  breakdown: StyleSlice[];
+  totals: { published: number; drafts: number; views: number; appreciations: number };
+}
+
+export interface CreateProjectInput {
+  title: string;
+  description?: string;
+  role?: string;
+  tools?: string[];
+  linkUrl?: string;
+  /** Field labels (e.g. "Packaging"); 1–5. */
+  fields: FieldName[];
+}
+
+/** A file already in storage, ready to attach to a project. */
+export interface UploadedImage {
+  path: string;
+  width: number | null;
+  height: number | null;
 }
 
 export interface Role {
@@ -198,6 +256,14 @@ export interface FolioApi {
   createDesignerProfile(input: CreateDesignerProfileInput): Promise<Me>;
   createCompany(input: CreateCompanyInput): Promise<Me>;
   getFeed(params: { field?: FieldName | null }): Promise<Project[]>;
+  getMyPortfolio(): Promise<MyPortfolio>;
+  createProject(input: CreateProjectInput): Promise<MyProject>;
+  /** Upload to storage (not n8n): <user id>/<project id>/<random>.<ext>. */
+  uploadProjectImage(projectId: string, file: File): Promise<UploadedImage>;
+  addProjectMedia(projectId: string, image: UploadedImage & { isCover?: boolean }): Promise<MyProject>;
+  publishProject(projectId: string): Promise<MyProject>;
+  /** Deletes the project and its stored images. */
+  deleteProject(projectId: string): Promise<void>;
   getJobs(params: { filter: JobFilter }): Promise<Job[]>;
   getMatchedForYou(): Promise<Job[]>;
   getMyApplications(): Promise<Applications>;
