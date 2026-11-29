@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import Avatar from "./Avatar.jsx";
 import { useRole } from "../context/RoleContext.jsx";
-import { useMe } from "../api/hooks.ts";
+import { useMe, useUpdateMe } from "../api/hooks.ts";
+import { useAuth } from "../auth/auth-context.ts";
+import { canUse, homeOf, onboardingFor } from "../auth/routing.ts";
 
 const DESIGNER_NAV = [
   { to: "/discover", label: "Discover", icon: Compass },
@@ -35,15 +37,27 @@ export default function Sidebar() {
   const { role, setRole } = useRole();
   const navigate = useNavigate();
   const { data: me } = useMe();
+  const updateMe = useUpdateMe();
+  const { signOut } = useAuth();
   const nav = role === "designer" ? DESIGNER_NAV : RECRUITER_NAV;
+  const otherView = role === "designer" ? "recruiter" : "designer";
+  const canSwitch = me ? canUse(me, otherView) : false;
 
   const switchRole = () => {
-    const next = role === "designer" ? "recruiter" : "designer";
-    setRole(next);
-    navigate(next === "designer" ? "/discover" : "/dashboard");
+    if (!me) return;
+    if (!canSwitch) {
+      // e.g. a designer without a company: create one first.
+      navigate(onboardingFor(otherView));
+      return;
+    }
+    setRole(otherView);
+    navigate(homeOf(otherView));
+    // Remember the choice for next log-in; the switch itself doesn't wait for it.
+    updateMe.mutate({ activeView: otherView });
   };
 
-  const logOut = () => {
+  const logOut = async () => {
+    await signOut();
     setRole("designer");
     navigate("/");
   };
@@ -87,18 +101,22 @@ export default function Sidebar() {
 
       <div className="mt-auto border-t border-line pt-4">
         <div className="flex items-center gap-3 px-2">
-          <Avatar initials={me?.initials ?? ""} seed="current" size={38} />
+          <Avatar initials={me?.profile.initials ?? ""} seed="current" size={38} />
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-semibold text-ink">{me?.name}</p>
-            <p className="truncate text-xs text-muted">{me?.email}</p>
+            <p className="truncate text-sm font-semibold text-ink">{me?.profile.displayName}</p>
+            <p className="truncate text-xs text-muted">{me?.profile.email}</p>
           </div>
         </div>
         <button
           onClick={switchRole}
-          className="mt-3 flex w-full items-center gap-3 rounded-full px-4 py-2 text-sm font-medium text-teal transition hover:bg-white/70"
+          className="mt-3 flex w-full items-center gap-3 rounded-full px-4 py-2 text-left text-sm font-medium text-teal transition hover:bg-white/70"
         >
-          <ArrowLeftRight size={16} />
-          Switch to {role === "designer" ? "recruiter" : "designer"} view
+          <ArrowLeftRight size={16} className="shrink-0" />
+          {canSwitch
+            ? `Switch to ${otherView} view`
+            : otherView === "recruiter"
+              ? "Start hiring — add a company"
+              : "Become a designer — add a profile"}
         </button>
         <button
           onClick={logOut}

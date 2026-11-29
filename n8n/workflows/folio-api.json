@@ -1,0 +1,283 @@
+{
+  "name": "Folio API",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "api/v1/me",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "3d1f6a10-0001-4a1e-9b10-000000000001",
+      "name": "GET /me",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "6b0d8a3e-6f2a-4d0c-9a51-0f1d0e000001"
+    },
+    {
+      "parameters": {
+        "httpMethod": "PATCH",
+        "path": "api/v1/me",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "3d1f6a10-0001-4a1e-9b10-000000000002",
+      "name": "PATCH /me",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 200],
+      "webhookId": "6b0d8a3e-6f2a-4d0c-9a51-0f1d0e000002"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "api/v1/onboarding/designer",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "3d1f6a10-0001-4a1e-9b10-000000000003",
+      "name": "POST /onboarding/designer",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 400],
+      "webhookId": "6b0d8a3e-6f2a-4d0c-9a51-0f1d0e000003"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "api/v1/onboarding/company",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "3d1f6a10-0001-4a1e-9b10-000000000004",
+      "name": "POST /onboarding/company",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 600],
+      "webhookId": "6b0d8a3e-6f2a-4d0c-9a51-0f1d0e000004"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "a1", "name": "endpoint", "value": "get_me", "type": "string" },
+            { "id": "a2", "name": "input", "value": "={{ {} }}", "type": "object" },
+            { "id": "a3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3d1f6a10-0002-4a1e-9b10-000000000001",
+      "name": "Route: get_me",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "b1", "name": "endpoint", "value": "update_me", "type": "string" },
+            { "id": "b2", "name": "input", "value": "={{ $json.body ?? {} }}", "type": "object" },
+            { "id": "b3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3d1f6a10-0002-4a1e-9b10-000000000002",
+      "name": "Route: update_me",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "c1", "name": "endpoint", "value": "create_designer_profile", "type": "string" },
+            { "id": "c2", "name": "input", "value": "={{ $json.body ?? {} }}", "type": "object" },
+            { "id": "c3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3d1f6a10-0002-4a1e-9b10-000000000003",
+      "name": "Route: create_designer_profile",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 400]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "d1", "name": "endpoint", "value": "create_company", "type": "string" },
+            { "id": "d2", "name": "input", "value": "={{ $json.body ?? {} }}", "type": "object" },
+            { "id": "d3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3d1f6a10-0002-4a1e-9b10-000000000004",
+      "name": "Route: create_company",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 600]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            { "id": "e1", "name": "supabaseUrl", "value": "https://YOUR-PROJECT-REF.supabase.co", "type": "string" },
+            { "id": "e2", "name": "supabaseAnonKey", "value": "YOUR-SUPABASE-ANON-OR-PUBLISHABLE-KEY", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3d1f6a10-0003-4a1e-9b10-000000000001",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.supabaseUrl }}/auth/v1/user",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $json.supabaseAnonKey }}" },
+            { "name": "Authorization", "value": "={{ $json.authorization }}" }
+          ]
+        },
+        "options": {
+          "response": { "response": { "fullResponse": true, "neverError": true } }
+        }
+      },
+      "id": "3d1f6a10-0004-4a1e-9b10-000000000001",
+      "name": "Verify token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": { "type": "number", "operation": "equals" }
+            },
+            {
+              "id": "f2",
+              "leftValue": "={{ $json.body.id }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "exists", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3d1f6a10-0005-4a1e-9b10-000000000001",
+      "name": "Signed in?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select api.dispatch($1, $2::uuid, $3::jsonb) as result",
+        "options": {
+          "queryReplacement": "={{ [ $('Config').item.json.endpoint, $json.body.id, JSON.stringify($('Config').item.json.input) ] }}"
+        }
+      },
+      "id": "3d1f6a10-0006-4a1e-9b10-000000000001",
+      "name": "Run api.dispatch",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1200, 200],
+      "credentials": {
+        "postgres": { "id": "", "name": "Folio Supabase (n8n_api)" }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.result.body }}",
+        "options": { "responseCode": "={{ $json.result.status }}" }
+      },
+      "id": "3d1f6a10-0007-4a1e-9b10-000000000001",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1440, 100]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":{\"code\":\"unauthorized\",\"message\":\"Sign in to continue.\"}}",
+        "options": { "responseCode": 401 }
+      },
+      "id": "3d1f6a10-0007-4a1e-9b10-000000000002",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1200, 460]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":{\"code\":\"server_error\",\"message\":\"Something went wrong. Please try again.\"}}",
+        "options": { "responseCode": 500 }
+      },
+      "id": "3d1f6a10-0007-4a1e-9b10-000000000003",
+      "name": "Respond 500",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1440, 300]
+    }
+  ],
+  "connections": {
+    "GET /me": { "main": [[{ "node": "Route: get_me", "type": "main", "index": 0 }]] },
+    "PATCH /me": { "main": [[{ "node": "Route: update_me", "type": "main", "index": 0 }]] },
+    "POST /onboarding/designer": {
+      "main": [[{ "node": "Route: create_designer_profile", "type": "main", "index": 0 }]]
+    },
+    "POST /onboarding/company": {
+      "main": [[{ "node": "Route: create_company", "type": "main", "index": 0 }]]
+    },
+    "Route: get_me": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Route: update_me": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Route: create_designer_profile": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Route: create_company": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Config": { "main": [[{ "node": "Verify token", "type": "main", "index": 0 }]] },
+    "Verify token": { "main": [[{ "node": "Signed in?", "type": "main", "index": 0 }]] },
+    "Signed in?": {
+      "main": [
+        [{ "node": "Run api.dispatch", "type": "main", "index": 0 }],
+        [{ "node": "Respond 401", "type": "main", "index": 0 }]
+      ]
+    },
+    "Run api.dispatch": {
+      "main": [
+        [{ "node": "Respond", "type": "main", "index": 0 }],
+        [{ "node": "Respond 500", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

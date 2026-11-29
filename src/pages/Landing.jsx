@@ -14,18 +14,15 @@ import {
 import Cover from "../components/Cover.jsx";
 import FieldTag from "../components/FieldTag.jsx";
 import Avatar from "../components/Avatar.jsx";
-import { useRole } from "../context/RoleContext.jsx";
 import { useFeed } from "../api/hooks.ts";
 
 export default function Landing() {
   const navigate = useNavigate();
-  const { setRole } = useRole();
   const { data: projects = [] } = useFeed();
 
-  const enter = (role) => {
-    setRole(role);
-    navigate(role === "designer" ? "/discover" : "/dashboard");
-  };
+  // Sign-up remembers which side the visitor picked; already signed-in users
+  // are sent straight to the matching home page.
+  const enter = (role) => navigate(`/signup?as=${role}`);
 
   const featured = projects.slice(0, 6);
   const hero = projects[0];
@@ -50,7 +47,7 @@ export default function Landing() {
           </nav>
           <div className="flex items-center gap-3">
             <button
-              onClick={() => enter("designer")}
+              onClick={() => navigate("/login")}
               className="text-sm font-semibold text-ink transition hover:text-teal"
             >
               Log in

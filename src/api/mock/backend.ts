@@ -3,7 +3,8 @@
 // It implements the same FolioApi contract the n8n endpoints will, including
 // derived values (screened / shortlisted counts, live match scores), so the UI
 // can be built against the real shapes before the backend exists.
-// Mutations (apply, save, shortlist) live in memory and reset on page reload.
+// Mutations (apply, save, shortlist, account) live in memory and reset on reload.
+// In VITE_API_MODE=http the account operations go to n8n instead (index.ts).
 
 import {
   designers,
@@ -25,6 +26,7 @@ import type {
   FolioApi,
   Job,
   JobFilter,
+  Me,
   MyRole,
   Project,
   ProjectSummary,
@@ -47,19 +49,58 @@ interface ShortlistRow {
   suggested: boolean;
 }
 
+/** The demo account: both a designer profile and a company, so both views work. */
+function demoMe(): Me {
+  return {
+    profile: {
+      id: "demo-user",
+      email: currentUser.email,
+      displayName: currentUser.name,
+      displayNameEn: currentUser.name,
+      initials: currentUser.initials,
+      location: currentUser.location,
+      languages: currentUser.languages.split("·").map((s) => s.trim()),
+      activeView: "designer",
+      locale: "en",
+    },
+    designer: {
+      headline: "Graphic designer",
+      primaryField: "branding",
+      ratePerDay: null,
+      openToWork: currentUser.openToWork,
+      bio: null,
+      aiSummary: null,
+    },
+    companies: [
+      {
+        id: "demo-company",
+        name: "Demo Studio",
+        initials: "DS",
+        location: "Bangkok",
+        website: null,
+        memberRole: "owner",
+      },
+    ],
+  };
+}
+
 const store = {
   shortlist: [] as ShortlistRow[],
   applied: new Set<string>(),
   saved: new Set<string>(),
+  me: demoMe(),
 };
 
 /** Restore the in-memory state to the seed data (used by tests). */
-export function resetMockStore() {
+export function resetMockStore(me: Me = demoMe()) {
   store.shortlist = seedShortlist.map((row) => ({ ...row }));
   store.applied = new Set();
   store.saved = new Set();
+  store.me = me;
 }
 resetMockStore();
+
+const cloneMe = (): Me => JSON.parse(JSON.stringify(store.me));
 
 // ── Mapping seed records to API shapes ─────────────────────────────────────
 
@@ -181,11 +222,80 @@ function filterJobs(filter: JobFilter) {
 
 const respond = <T>(value: T): Promise<T> => Promise.resolve(value);
 
+/** Same rule as public.make_initials in the database: first letters of two words. */
+function initialsOf(name: string) {
+  const words = name.trim().split(/\s+/);
+  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? "")).toUpperCase() || "?";
+}
+
 // ── The API ───────────────────────────────────────────────────────────────
 
 export const mockApi: FolioApi = {
   async getMe() {
-    return respond({ ...currentUser });
+    return respond(cloneMe());
+  },
+
+  async updateMe(input) {
+    const { profile } = store.me;
+    if (input.activeView === "designer" && !store.me.designer) {
+      throw new ApiError(403, "no_designer_profile", "Create a designer profile first.");
+    }
+    if (input.activeView === "recruiter" && store.me.companies.length === 0) {
+      throw new ApiError(403, "no_company", "Create or join a company first.");
+    }
+    if (input.displayName) {
+      profile.displayName = input.displayName;
+      profile.initials = initialsOf(input.displayName);
+    }
+    if (input.displayNameEn !== undefined) profile.displayNameEn = input.displayNameEn || null;
+    if (input.location !== undefined) profile.location = input.location || null;
+    if (input.languages) profile.languages = input.languages;
+    if (input.activeView) profile.activeView = input.activeView;
+    if (input.locale) profile.locale = input.locale;
+    return respond(cloneMe());
+  },
+
+  async createDesignerProfile(input) {
+    if (store.me.designer) {
+      throw new ApiError(409, "already_exists", "You already have a designer profile.");
+    }
+    if (!input.headline?.trim()) {
+      throw new ApiError(400, "invalid_headline", "Headline is required (max 120 characters).");
+    }
+    if (!input.primaryField) {
+      throw new ApiError(400, "invalid_field", "Choose a primary creative field.");
+    }
+    if (input.displayName) {
+      store.me.profile.displayName = input.displayName;
+      store.me.profile.initials = initialsOf(input.displayName);
+    }
+    if (input.location) store.me.profile.location = input.location;
+    store.me.designer = {
+      headline: input.headline.trim(),
+      primaryField: input.primaryField,
+      ratePerDay: input.ratePerDay ?? null,
+      openToWork: true,
+      bio: null,
+      aiSummary: null,
+    };
+    store.me.profile.activeView = "designer";
+    return respond(cloneMe());
+  },
+
+  async createCompany(input) {
+    if (!input.name?.trim()) {
+      throw new ApiError(400, "invalid_name", "Company name is required (max 120 characters).");
+    }
+    store.me.companies.push({
+      id: `company-${store.me.companies.length + 1}`,
+      name: input.name.trim(),
+      initials: initialsOf(input.name),
+      location: input.location ?? null,
+      website: input.website ?? null,
+      memberRole: "owner",
+    });
+    store.me.profile.activeView = "recruiter";
+    return respond(cloneMe());
   },
 
   async getFeed({ field }) {

@@ -24,15 +24,38 @@ npm run typecheck  # TypeScript (new code is .ts; existing .jsx is allowed, not 
 npm test           # Vitest unit + component tests
 npm run check      # all of the above + build
 npm run format     # Prettier (config in .prettierrc.json)
+npm run check:live # live backend: Supabase Auth + n8n API (reads .env.local)
 ```
+
+### Before you push
+
+1. `npm run check` — code quality, unit + database tests, production build.
+2. `npm run check:live` — the real Supabase project and n8n API respond as
+   expected. Add a dedicated test account (`SMOKE_TEST_EMAIL` /
+   `SMOKE_TEST_PASSWORD` in `.env.local`) to also test log-in, `/me` and
+   onboarding.
+3. Click through once in the browser (`npm run dev`): sign up → onboarding →
+   switch view → log out → log back in.
+4. `git status` — `.env.local` must not appear (it's ignored); n8n exports must
+   contain no secrets.
 
 ### Backend mode
 
-The app talks to a backend only through `src/api/`. By default it uses an
-in-browser **mock backend** built on the seed data (apply / save / shortlist
-work, and reset on reload). When the n8n workflows exist, copy `.env.example`
-to `.env.local` and set `VITE_API_MODE=http` plus `VITE_API_BASE_URL`.
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the target architecture.
+The app talks to a backend only through `src/api/`.
+
+- **Mock mode** (default, no setup): an in-browser backend built on the seed
+  data. You are always signed in as "Demo User"; apply / save / shortlist work
+  and reset on reload.
+- **Live mode**: copy `.env.example` to `.env.local` and fill in the n8n API URL
+  and the Supabase URL + publishable key, with `VITE_API_MODE=http`. Sign-up,
+  log-in, your account and onboarding then use Supabase Auth and the n8n API;
+  features from later phases (feed, jobs, dashboard…) stay on the mock until
+  their endpoints exist (`LIVE_OPERATIONS` in `src/api/index.ts`). In
+  development the Vite server forwards `/api/v1` to n8n, so no CORS setup is
+  needed.
+
+Backend setup: [docs/phase-1-setup.md](docs/phase-1-setup.md) · Target
+architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## What's inside
 

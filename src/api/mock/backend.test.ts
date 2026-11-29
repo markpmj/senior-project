@@ -91,6 +91,45 @@ describe("mock backend", () => {
 
   it("never exposes a real person's details for the demo user", async () => {
     const me = await mockApi.getMe();
-    expect(me.email).toBe("demo@folio.example");
+    expect(me.profile.email).toBe("demo@folio.example");
+  });
+
+  it("gives the demo account both a designer profile and a company", async () => {
+    const me = await mockApi.getMe();
+    expect(me.designer).not.toBeNull();
+    expect(me.companies).toHaveLength(1);
+  });
+
+  it("onboards a fresh account like the real API", async () => {
+    const empty = await mockApi.getMe();
+    resetMockStore({ ...empty, designer: null, companies: [] });
+
+    await expect(mockApi.updateMe({ activeView: "recruiter" })).rejects.toMatchObject({
+      status: 403,
+      code: "no_company",
+    });
+    await expect(
+      mockApi.createDesignerProfile({ headline: " ", primaryField: "packaging" }),
+    ).rejects.toMatchObject({ status: 400, code: "invalid_headline" });
+
+    const designer = await mockApi.createDesignerProfile({
+      displayName: "Natwadee Srisuk",
+      headline: "Packaging designer",
+      primaryField: "packaging",
+      ratePerDay: 3200,
+    });
+    expect(designer.designer?.primaryField).toBe("packaging");
+    expect(designer.profile).toMatchObject({ initials: "NS", activeView: "designer" });
+    await expect(
+      mockApi.createDesignerProfile({ headline: "Again", primaryField: "branding" }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    const recruiter = await mockApi.createCompany({ name: "Siam Kitchen Co." });
+    expect(recruiter.companies[0]).toMatchObject({ initials: "SK", memberRole: "owner" });
+    expect(recruiter.profile.activeView).toBe("recruiter");
+
+    // Returned objects are copies: changing them doesn't change the account.
+    recruiter.companies.pop();
+    expect((await mockApi.getMe()).companies).toHaveLength(1);
   });
 });

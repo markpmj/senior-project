@@ -25,7 +25,7 @@ export default function Topbar({ onPrimary }) {
         <Bell size={19} />
         <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-clay" />
       </button>
-      <Avatar initials={me?.initials ?? ""} seed="current" size={38} />
+      <Avatar initials={me?.profile.initials ?? ""} seed="current" size={38} />
       <button onClick={onPrimary} className="btn-teal">
         <Plus size={16} />
         {isDesigner ? "Upload work" : "Post a role"}

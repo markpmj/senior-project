@@ -8,10 +8,11 @@ import { useMe } from "../../api/hooks.ts";
 export default function MyProfile() {
   const { openUpload } = useOutletContext();
   const { showToast } = useRole();
-  const { data: currentUser } = useMe();
-  const [open, setOpen] = useState(true);
+  const { data: me } = useMe();
+  const [open, setOpen] = useState(me?.designer?.openToWork ?? true);
 
-  if (!currentUser) return null;
+  if (!me) return null;
+  const { profile, designer } = me;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
@@ -20,7 +21,7 @@ export default function MyProfile() {
           <div className="h-40 w-full bg-gradient-to-r from-teal-wash via-[#dcebe8] to-[#cfe3df]" />
           <div className="px-7 pb-7">
             <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
-              <Avatar initials={currentUser.initials} seed="current" size={92} className="ring-4 ring-white" />
+              <Avatar initials={profile.initials} seed="current" size={92} className="ring-4 ring-white" />
               <div className="mb-1 flex gap-3">
                 <button onClick={() => showToast("Previewing as a recruiter")} className="btn-outline">
                   <Eye size={16} /> Preview as recruiter
@@ -32,8 +33,13 @@ export default function MyProfile() {
             </div>
 
             <div className="mt-2">
-              <h1 className="text-[26px] font-extrabold tracking-tight text-ink">Graphic designer</h1>
-              <p className="mt-1 flex items-center gap-1 text-muted">📍 {currentUser.location}</p>
+              <h1 className="thai text-[26px] font-extrabold tracking-tight text-ink">
+                {profile.displayName}
+              </h1>
+              <p className="mt-1 text-[15px] text-body">{designer?.headline ?? "Graphic designer"}</p>
+              {profile.location && (
+                <p className="mt-1 flex items-center gap-1 text-muted">📍 {profile.location}</p>
+              )}
             </div>
 
             <div className="mt-5 flex flex-wrap items-center gap-8 border-t border-line pt-5">
@@ -101,10 +107,12 @@ export default function MyProfile() {
           </p>
           <div className="mt-4 border-t border-line pt-4">
             <p className="eyebrow">Languages</p>
-            <p className="mt-1 text-[15px] text-ink">{currentUser.languages}</p>
+            <p className="mt-1 text-[15px] text-ink">
+              {profile.languages.length ? profile.languages.join(" · ") : "Not set yet"}
+            </p>
           </div>
           <p className="mt-4 flex items-center gap-2 border-t border-line pt-4 text-sm text-muted">
-            <Mail size={14} /> {currentUser.email}
+            <Mail size={14} /> {profile.email}
           </p>
         </div>
       </aside>

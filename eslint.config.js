@@ -40,7 +40,7 @@ export default tseslint.config(
   {
     // UI gets data through src/api hooks only, so swapping the mock for the
     // n8n backend never touches screens.
-    files: ["src/components/**", "src/pages/**", "src/context/**", "src/App.jsx"],
+    files: ["src/components/**", "src/pages/**", "src/context/**", "src/auth/**", "src/App.jsx"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -56,7 +56,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["*.config.js"],
+    files: ["*.config.js", "scripts/**"],
     languageOptions: { globals: globals.node },
   },
   prettier,

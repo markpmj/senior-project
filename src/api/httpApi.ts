@@ -1,6 +1,6 @@
 // FolioApi over HTTP — maps each operation to its n8n webhook endpoint
-// (docs/ARCHITECTURE.md §10.2). Not used until the n8n workflows exist;
-// switch with VITE_API_MODE=http.
+// (docs/ARCHITECTURE.md §10.2). With VITE_API_MODE=http only the operations
+// listed in LIVE_OPERATIONS (src/api/index.ts) use it; the rest stay mocked.
 
 import type { ApiClient, Query } from "./apiClient.ts";
 import type { FolioApi, JobFilter } from "./types.ts";
@@ -17,6 +17,9 @@ const id = (value: string) => encodeURIComponent(value);
 export function createHttpApi(client: ApiClient): FolioApi {
   return {
     getMe: () => client.get("/me"),
+    updateMe: (input) => client.patch("/me", input),
+    createDesignerProfile: (input) => client.post("/onboarding/designer", input),
+    createCompany: (input) => client.post("/onboarding/company", input),
     getFeed: ({ field }) => client.get("/feed", { field }),
     getJobs: ({ filter }) => client.get("/jobs", JOB_FILTER_QUERY[filter]),
     getMatchedForYou: () => client.get("/jobs", { sort: "match", limit: 3 }),
