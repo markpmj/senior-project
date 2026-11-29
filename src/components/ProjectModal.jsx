@@ -40,11 +40,35 @@ export default function ProjectModal({ project, onClose }) {
 
         <Cover
           gradient={project.cover}
+          image={project.coverImage}
+          alt={project.title}
           label={project.fields[0]}
-          className="mt-5 h-52 w-full rounded-card"
+          className={`mt-5 w-full rounded-card ${project.coverImage ? "h-80" : "h-52"}`}
         />
 
-        <p className="mt-6 text-[17px] leading-relaxed text-body">{project.description}</p>
+        {project.description && (
+          <p className="mt-6 whitespace-pre-line text-[17px] leading-relaxed text-body">{project.description}</p>
+        )}
+
+        {(project.tools?.length > 0 || project.linkUrl) && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted">
+            {project.tools?.map((t) => (
+              <span key={t} className="rounded-full border border-line bg-white px-2.5 py-0.5">
+                {t}
+              </span>
+            ))}
+            {project.linkUrl && (
+              <a
+                href={project.linkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-teal hover:underline"
+              >
+                View project ↗
+              </a>
+            )}
+          </div>
+        )}
 
         <p className="eyebrow mt-6">Categorised by Folio</p>
         <div className="mt-2 flex flex-wrap gap-2">

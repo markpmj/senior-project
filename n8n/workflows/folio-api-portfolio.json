@@ -1,0 +1,352 @@
+{
+  "name": "Folio API · Portfolio",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "api/v1/feed",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "7a2e0c10-0001-4b2f-8c20-000000000001",
+      "name": "GET /feed",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "8c1e9b4f-7a3b-4e1d-8b62-1a2e0f000001"
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "api/v1/me/projects",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "7a2e0c10-0001-4b2f-8c20-000000000002",
+      "name": "GET /me/projects",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 180],
+      "webhookId": "8c1e9b4f-7a3b-4e1d-8b62-1a2e0f000002"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "api/v1/projects",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "7a2e0c10-0001-4b2f-8c20-000000000003",
+      "name": "POST /projects",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 360],
+      "webhookId": "8c1e9b4f-7a3b-4e1d-8b62-1a2e0f000003"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "api/v1/projects/media",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "7a2e0c10-0001-4b2f-8c20-000000000004",
+      "name": "POST /projects/media",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 540],
+      "webhookId": "8c1e9b4f-7a3b-4e1d-8b62-1a2e0f000004"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "api/v1/projects/publish",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "7a2e0c10-0001-4b2f-8c20-000000000005",
+      "name": "POST /projects/publish",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 720],
+      "webhookId": "8c1e9b4f-7a3b-4e1d-8b62-1a2e0f000005"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "api/v1/projects/delete",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "http://localhost:5180" }
+      },
+      "id": "7a2e0c10-0001-4b2f-8c20-000000000006",
+      "name": "POST /projects/delete",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 900],
+      "webhookId": "8c1e9b4f-7a3b-4e1d-8b62-1a2e0f000006"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "g1", "name": "endpoint", "value": "feed", "type": "string" },
+            {
+              "id": "g2",
+              "name": "input",
+              "value": "={{ { field: $json.query.field, limit: $json.query.limit, cursor: $json.query.cursor ? JSON.parse($json.query.cursor) : undefined } }}",
+              "type": "object"
+            },
+            { "id": "g3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" },
+            { "id": "g4", "name": "public", "value": true, "type": "boolean" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a2e0c10-0002-4b2f-8c20-000000000001",
+      "name": "Route: feed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "h1", "name": "endpoint", "value": "my_projects", "type": "string" },
+            { "id": "h2", "name": "input", "value": "={{ {} }}", "type": "object" },
+            { "id": "h3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" },
+            { "id": "h4", "name": "public", "value": false, "type": "boolean" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a2e0c10-0002-4b2f-8c20-000000000002",
+      "name": "Route: my_projects",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 180]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "i1", "name": "endpoint", "value": "create_project", "type": "string" },
+            { "id": "i2", "name": "input", "value": "={{ $json.body ?? {} }}", "type": "object" },
+            { "id": "i3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" },
+            { "id": "i4", "name": "public", "value": false, "type": "boolean" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a2e0c10-0002-4b2f-8c20-000000000003",
+      "name": "Route: create_project",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 360]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "j1", "name": "endpoint", "value": "add_project_media", "type": "string" },
+            { "id": "j2", "name": "input", "value": "={{ $json.body ?? {} }}", "type": "object" },
+            { "id": "j3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" },
+            { "id": "j4", "name": "public", "value": false, "type": "boolean" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a2e0c10-0002-4b2f-8c20-000000000004",
+      "name": "Route: add_project_media",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 540]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "k1", "name": "endpoint", "value": "publish_project", "type": "string" },
+            { "id": "k2", "name": "input", "value": "={{ { projectId: $json.body?.projectId ?? null } }}", "type": "object" },
+            { "id": "k3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" },
+            { "id": "k4", "name": "public", "value": false, "type": "boolean" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a2e0c10-0002-4b2f-8c20-000000000005",
+      "name": "Route: publish_project",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 720]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "l1", "name": "endpoint", "value": "delete_project", "type": "string" },
+            { "id": "l2", "name": "input", "value": "={{ { projectId: $json.body?.projectId ?? null } }}", "type": "object" },
+            { "id": "l3", "name": "authorization", "value": "={{ $json.headers.authorization ?? '' }}", "type": "string" },
+            { "id": "l4", "name": "public", "value": false, "type": "boolean" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a2e0c10-0002-4b2f-8c20-000000000006",
+      "name": "Route: delete_project",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 900]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            { "id": "m1", "name": "supabaseUrl", "value": "https://YOUR-PROJECT-REF.supabase.co", "type": "string" },
+            { "id": "m2", "name": "supabaseAnonKey", "value": "YOUR-SUPABASE-ANON-OR-PUBLISHABLE-KEY", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a2e0c10-0003-4b2f-8c20-000000000001",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 450]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.supabaseUrl }}/auth/v1/user",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $json.supabaseAnonKey }}" },
+            { "name": "Authorization", "value": "={{ $json.authorization }}" }
+          ]
+        },
+        "options": {
+          "response": { "response": { "fullResponse": true, "neverError": true } }
+        }
+      },
+      "id": "7a2e0c10-0004-4b2f-8c20-000000000001",
+      "name": "Verify token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 450]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+          "conditions": [
+            {
+              "id": "n1",
+              "leftValue": "={{ ($json.statusCode === 200 && !!$json.body?.id) || $('Config').item.json.public === true }}",
+              "rightValue": "",
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7a2e0c10-0005-4b2f-8c20-000000000001",
+      "name": "Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [960, 450]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select api.dispatch($1, nullif($2, '')::uuid, $3::jsonb) as result",
+        "options": {
+          "queryReplacement": "={{ [ $('Config').item.json.endpoint, ($json.statusCode === 200 && $json.body?.id) ? $json.body.id : '', JSON.stringify($('Config').item.json.input ?? {}) ] }}"
+        }
+      },
+      "id": "7a2e0c10-0006-4b2f-8c20-000000000001",
+      "name": "Run api.dispatch",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1200, 350],
+      "credentials": {
+        "postgres": { "id": "", "name": "Folio Supabase (n8n_api)" }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.result.body }}",
+        "options": { "responseCode": "={{ $json.result.status }}" }
+      },
+      "id": "7a2e0c10-0007-4b2f-8c20-000000000001",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1440, 250]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":{\"code\":\"unauthorized\",\"message\":\"Sign in to continue.\"}}",
+        "options": { "responseCode": 401 }
+      },
+      "id": "7a2e0c10-0007-4b2f-8c20-000000000002",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1200, 610]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":{\"code\":\"server_error\",\"message\":\"Something went wrong. Please try again.\"}}",
+        "options": { "responseCode": 500 }
+      },
+      "id": "7a2e0c10-0007-4b2f-8c20-000000000003",
+      "name": "Respond 500",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1440, 450]
+    }
+  ],
+  "connections": {
+    "GET /feed": { "main": [[{ "node": "Route: feed", "type": "main", "index": 0 }]] },
+    "GET /me/projects": { "main": [[{ "node": "Route: my_projects", "type": "main", "index": 0 }]] },
+    "POST /projects": { "main": [[{ "node": "Route: create_project", "type": "main", "index": 0 }]] },
+    "POST /projects/media": { "main": [[{ "node": "Route: add_project_media", "type": "main", "index": 0 }]] },
+    "POST /projects/publish": { "main": [[{ "node": "Route: publish_project", "type": "main", "index": 0 }]] },
+    "POST /projects/delete": { "main": [[{ "node": "Route: delete_project", "type": "main", "index": 0 }]] },
+    "Route: feed": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Route: my_projects": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Route: create_project": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Route: add_project_media": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Route: publish_project": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Route: delete_project": { "main": [[{ "node": "Config", "type": "main", "index": 0 }]] },
+    "Config": { "main": [[{ "node": "Verify token", "type": "main", "index": 0 }]] },
+    "Verify token": { "main": [[{ "node": "Allowed?", "type": "main", "index": 0 }]] },
+    "Allowed?": {
+      "main": [
+        [{ "node": "Run api.dispatch", "type": "main", "index": 0 }],
+        [{ "node": "Respond 401", "type": "main", "index": 0 }]
+      ]
+    },
+    "Run api.dispatch": {
+      "main": [
+        [{ "node": "Respond", "type": "main", "index": 0 }],
+        [{ "node": "Respond 500", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

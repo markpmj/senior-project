@@ -1,18 +1,24 @@
 import { useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { Eye, Pencil, Users, Heart, Mail, Sparkles } from "lucide-react";
 import Avatar from "../../components/Avatar.jsx";
+import Cover from "../../components/Cover.jsx";
+import FieldTag from "../../components/FieldTag.jsx";
+import StyleBreakdown from "../../components/StyleBreakdown.jsx";
 import { useRole } from "../../context/RoleContext.jsx";
-import { useMe } from "../../api/hooks.ts";
+import { useMe, useMyPortfolio } from "../../api/hooks.ts";
 
 export default function MyProfile() {
   const { openUpload } = useOutletContext();
   const { showToast } = useRole();
+  const navigate = useNavigate();
   const { data: me } = useMe();
+  const { data: portfolio } = useMyPortfolio();
   const [open, setOpen] = useState(me?.designer?.openToWork ?? true);
 
   if (!me) return null;
   const { profile, designer } = me;
+  const published = portfolio?.projects.filter((p) => p.status === "published") ?? [];
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
@@ -47,8 +53,8 @@ export default function MyProfile() {
                 Open for work
               </span>
               <Stat icon={Users} label="Followers" value="0" />
-              <Stat icon={Eye} label="Portfolio views" value="0" />
-              <Stat icon={Heart} label="Appreciations" value="0" />
+              <Stat icon={Eye} label="Portfolio views" value={portfolio?.totals.views ?? 0} />
+              <Stat icon={Heart} label="Appreciations" value={portfolio?.totals.appreciations ?? 0} />
             </div>
 
             <p className="mt-5 text-[15px] text-muted">
@@ -63,28 +69,52 @@ export default function MyProfile() {
 
         <div className="mt-8 flex items-center justify-between">
           <h2 className="text-[22px] font-bold text-ink">Selected projects</h2>
-          <button onClick={openUpload} className="text-sm font-semibold text-teal">
+          <button onClick={() => navigate("/portfolio")} className="text-sm font-semibold text-teal">
             Manage portfolio
           </button>
         </div>
-        <div className="card mt-4 flex flex-col items-center justify-center px-6 py-14 text-center">
-          <p className="max-w-md text-[15px] text-muted">
-            Nothing published yet — your profile is only as strong as the work on it.
-          </p>
-          <button onClick={openUpload} className="btn-teal mt-5">
-            Upload your first project
-          </button>
-        </div>
+        {published.length === 0 ? (
+          <div className="card mt-4 flex flex-col items-center justify-center px-6 py-14 text-center">
+            <p className="max-w-md text-[15px] text-muted">
+              Nothing published yet — your profile is only as strong as the work on it.
+            </p>
+            <button onClick={openUpload} className="btn-teal mt-5">
+              Upload your first project
+            </button>
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-5 sm:grid-cols-2">
+            {published.slice(0, 6).map((p) => (
+              <div key={p.id} className="card overflow-hidden">
+                <Cover gradient={p.cover} image={p.coverImage} alt={p.title} className="h-40 w-full" />
+                <div className="p-4">
+                  <p className="truncate text-[15px] font-semibold text-ink">{p.title}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {p.fields.map((f) => (
+                      <FieldTag key={f} field={f} size="sm" />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <aside className="space-y-5 lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
         <div className="card p-5">
           <h3 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-            <Sparkles size={15} className="text-teal" /> AI style breakdown
+            <Sparkles size={15} className="text-teal" /> Style breakdown
           </h3>
-          <p className="mt-3 text-sm text-muted">
-            Tag your work and Folio will map the shape of your practice here.
-          </p>
+          <div className="mt-3">
+            {portfolio?.breakdown.length ? (
+              <StyleBreakdown breakdown={portfolio.breakdown} />
+            ) : (
+              <p className="text-sm text-muted">
+                Publish tagged work and Folio will map the shape of your practice here.
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="card p-5">

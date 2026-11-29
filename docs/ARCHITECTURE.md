@@ -90,11 +90,10 @@ flowchart LR
     R --> SPA
     SPA -->|"① login / session (supabase-js)"| AUTH
     SPA -->|"② HTTPS + Bearer JWT"| WH
-    SPA -->|"③ upload file to signed URL"| ST
+    SPA -->|"③ upload image to own folder (user's session)"| ST
     WH --> SUB
     SUB -->|verify token| AUTH
     SUB -->|"Postgres node: call SQL functions"| DB
-    WH -->|create signed upload URL| ST
     WH -->|"HTTP Request node"| CLAUDE
     JOBS --> DB
     JOBS --> CLAUDE
@@ -106,7 +105,7 @@ flowchart LR
 |---|---|---|
 | ① SPA → Supabase Auth | Sign up, log in, refresh session | n8n is not an identity provider. Supabase Auth gives email + Google login and issues a **JWT** the SPA sends to n8n |
 | ② SPA → n8n webhooks | **All business reads and writes, and AI** | Single backend entry point; logic lives in n8n workflows |
-| ③ SPA → Supabase Storage | Upload images/video | Large files should not stream through n8n. n8n issues a short-lived **signed upload URL**; the browser uploads straight to Storage |
+| ③ SPA → Supabase Storage | Upload images | Large files should not stream through n8n. The browser uploads with the user's own session into their own folder (storage policies), then registers the path with n8n (§6.5) |
 | n8n → Supabase Postgres | Data access | Through the Postgres node calling SQL functions (§6.4) |
 | n8n → Claude API | AI tagging and summaries | API key stays inside n8n credentials, never in the browser |
 
@@ -340,14 +339,14 @@ for presentations.
 | **Sub-workflow** | Execute Workflow Trigger — called by other workflows | `auth.verify`, `errors.respond`, `ai.callClaude`, `matching.recompute` |
 | **Background workflow** | Schedule Trigger, or called asynchronously by an API workflow | `ai.summarizeDesigner`, nightly consistency check, orphaned-media cleanup |
 
-Naming convention: `API · POST /projects/:id/publish`, `SUB · auth.verify`,
+Naming convention: `API · POST /projects/publish`, `SUB · auth.verify`,
 `JOB · ai.summarizeDesigner`. Use n8n tags `api`, `sub`, `job`, and the feature name.
 
 ### 6.2 Standard shape of every API workflow
 
 ```mermaid
 flowchart LR
-    A["Webhook<br/>POST /projects/:id/publish"] --> B["Execute: SUB · auth.verify<br/>→ user_id, designer?, company_ids"]
+    A["Webhook<br/>POST /projects/publish"] --> B["Execute: SUB · auth.verify<br/>→ user_id, designer?, company_ids"]
     B -->|401| X["Execute: SUB · errors.respond"]
     B --> C["Validate input<br/>(IF / Code node)"]
     C -->|400| X
@@ -418,12 +417,16 @@ Why SQL functions instead of many n8n nodes:
 |---|---|
 | **Postgres node** (recommended) | Calling `api.*` functions; connect with a dedicated DB role that only has `EXECUTE` on the `api` schema |
 | Supabase node | Quick prototypes / simple single-table admin workflows |
-| HTTP Request → Supabase Storage API | Creating signed upload URLs, deleting files |
-
 Keep RLS enabled on all tables anyway — it still protects Storage and any direct reads
 allowed under **[Decision N2]**.
 
-### 6.5 File uploads
+### 6.5 File uploads (as built in Phase 2)
+
+The browser uploads with the **signed-in user's own session**, straight to Storage. The
+bucket's policies only allow writes inside the user's folder (`<user id>/…`), and the
+bucket itself limits size (10 MB) and type (JPG / PNG / WebP). n8n then only records the
+path — so **n8n never needs the Supabase secret key**. (The earlier plan had n8n issue
+signed upload URLs; this is simpler and keeps the secret out of n8n.)
 
 ```mermaid
 sequenceDiagram
@@ -431,14 +434,16 @@ sequenceDiagram
     participant N as n8n
     participant ST as Supabase Storage
 
-    SPA->>N: POST /projects/:id/upload-url {filename, mime, size}
-    N->>N: auth.verify + check owner + check mime/size limits
-    N->>ST: create signed upload URL for project-media/{uid}/{projectId}/{uuid}.ext
-    N-->>SPA: { path, signedUrl, token }
-    SPA->>ST: upload file directly (uploadToSignedUrl)
-    SPA->>N: POST /projects/:id/media { path, kind, width, height }
-    N->>N: insert project_media via api.add_project_media()
+    SPA->>N: POST /projects {title, fields, …}
+    N-->>SPA: 201 draft { id }
+    SPA->>ST: upload project-media/{uid}/{projectId}/{random}.jpg (user's token; RLS: own folder only)
+    SPA->>N: POST /projects/media { projectId, path, width, height }
+    N->>N: api.add_project_media() — path must be {uid}/{projectId}/…
+    SPA->>N: POST /projects/publish { projectId }
+    Note over SPA,ST: POST /projects/delete returns mediaPaths; the SPA deletes those files
 ```
+
+Details and the full contract: [docs/phase-2-setup.md](phase-2-setup.md).
 
 ---
 
@@ -506,7 +511,7 @@ Scale check: 1,000 designers × 100 live roles = 100k rows — trivial for Postg
 
 | Workflow | Trigger | Sync? | Input | Output |
 |---|---|---|---|---|
-| `API · POST /projects/:id/suggest-fields` | Designer clicks "Let Folio suggest more fields" | **Sync** — response returned to the SPA (few seconds; show a spinner) | Cover image URL + title + brief + fields already chosen | `{ suggestions: [{ field, confidence, reason }] }`, also stored in `project_fields` (`source='ai'`, `confirmed=false`) |
+| `API · POST /projects/suggest-fields` | Designer clicks "Let Folio suggest more fields" | **Sync** — response returned to the SPA (few seconds; show a spinner) | Cover image URL + title + brief + fields already chosen | `{ suggestions: [{ field, confidence, reason }] }`, also stored in `project_fields` (`source='ai'`, `confirmed=false`) |
 | `JOB · ai.summarizeDesigner` | Started (without waiting) after publish/unpublish; debounced to ≤ 1 run/hour per designer | Async | Designer's published projects + breakdown | `designer_profiles.ai_summary` |
 | `JOB · ai.fieldDepth` (optional) | After publish | Async | Project content | `projects.field_depth` (0–100) |
 
@@ -631,17 +636,15 @@ sequenceDiagram
     D->>SPA: Fill AddProjectModal
     SPA->>N: POST /projects (draft)
     N->>DB: api.create_project(user_id, …)
-    SPA->>N: POST /projects/:id/upload-url
-    N-->>SPA: signed URL
-    SPA->>ST: upload media
-    SPA->>N: POST /projects/:id/media
+    SPA->>ST: upload media (user's token, own folder)
+    SPA->>N: POST /projects/media {projectId, path}
     D->>SPA: "Let Folio suggest more fields"
-    SPA->>N: POST /projects/:id/suggest-fields
+    SPA->>N: POST /projects/suggest-fields {projectId}
     N->>AI: image + brief → JSON suggestions
     N->>DB: store suggestions (unconfirmed) + ai_runs
     N-->>SPA: { suggestions }
     D->>SPA: confirm some, click Publish
-    SPA->>N: POST /projects/:id/publish {confirmedFields}
+    SPA->>N: POST /projects/publish {projectId, confirmedFields}
     N->>DB: api.publish_project → recompute breakdown + matches
     N--)N: start JOB · ai.summarizeDesigner (no wait)
     N-->>SPA: 200 published
@@ -667,11 +670,11 @@ sequenceDiagram
 
 ### 9.4 Apply and shortlist
 
-- **Apply:** `POST /roles/:id/apply` → `api.apply_to_role` inserts `applications` +
-  `application_events`. Recruiter status changes (`PATCH /applications/:id/status`) add
+- **Apply:** `POST /roles/apply {roleId}` → `api.apply_to_role` inserts `applications` +
+  `application_events`. Recruiter status changes (`POST /applications/status`) add
   events, shown as a timeline in the designer's Applications tab.
-- **Save:** `PUT` / `DELETE /roles/:id/save`.
-- **Shortlist:** `POST` / `DELETE /shortlists`. "Suggested by Folio" = `source='suggested'`,
+- **Save:** `POST /roles/save` / `POST /roles/unsave`.
+- **Shortlist:** `POST /shortlists` / `POST /shortlists/remove`. "Suggested by Folio" = `source='suggested'`,
   optionally created for `strong` matches by a background job. **[Decision D5]**: is a
   designer notified when shortlisted?
 
@@ -692,6 +695,13 @@ sequenceDiagram
 
 ### 10.2 Endpoints
 
+**Paths are fixed; ids never go in the path.** An n8n webhook whose path has a
+route parameter (`/projects/:id/publish`) is registered as
+`/webhook/<webhook uuid>/projects/:id/publish`, so the clean URL returns 404
+(found in Phase 2). Ids go in the JSON body for writes (`{ "projectId": … }`)
+and in the query string for reads (`?id=…`). Writes use `POST` with a verb path
+(`/projects/delete`) instead of `PATCH`/`DELETE` on an id path.
+
 | Method & path | SQL function | Screen |
 |---|---|---|
 | **Account** | | |
@@ -701,27 +711,27 @@ sequenceDiagram
 | `PATCH /me` · `PATCH /me/designer-profile` | `api.update_profile` · `api.update_designer_profile` | My Profile |
 | **Portfolio & Discover** | | |
 | `GET /feed?field=&cursor=` | `api.feed` | Discover |
-| `GET /projects/:id` | `api.get_project` | ProjectModal |
+| `GET /projects/one?id=` | `api.get_project` | ProjectModal |
 | `GET /me/projects` | `api.my_projects` | My Portfolio, Profile |
-| `POST /projects` · `PATCH /projects/:id` · `DELETE /projects/:id` | `api.create_project` · `api.update_project` · `api.delete_project` | AddProjectModal |
-| `POST /projects/:id/upload-url` | — (Storage API) | uploads |
-| `POST /projects/:id/media` | `api.add_project_media` | uploads |
-| `POST /projects/:id/suggest-fields` | — (Claude) + `api.store_field_suggestions` | AddProjectModal |
-| `POST /projects/:id/publish` | `api.publish_project` | AddProjectModal |
-| `GET /designers/:id` | `api.get_designer` | CandidateModal, public profile |
+| `POST /projects` · `POST /projects/update` · `POST /projects/delete` | `api.create_project` · `api.update_project` · `api.delete_project` | AddProjectModal |
+| (browser → Storage directly, §6.5) | — | uploads |
+| `POST /projects/media` | `api.add_project_media` | uploads |
+| `POST /projects/suggest-fields` | — (Claude) + `api.store_field_suggestions` | AddProjectModal |
+| `POST /projects/publish` | `api.publish_project` | AddProjectModal |
+| `GET /designers/one?id=` | `api.get_designer` | CandidateModal, public profile |
 | **Designer hiring** | | |
 | `GET /jobs?type=&remote=` | `api.jobs_for_me` | Find Jobs, "Matched for you" |
-| `POST /roles/:id/apply` | `api.apply_to_role` | JobCard |
-| `PUT` / `DELETE /roles/:id/save` | `api.save_role` / `api.unsave_role` | JobCard |
+| `POST /roles/apply` | `api.apply_to_role` | JobCard |
+| `POST /roles/save` · `POST /roles/unsave` | `api.save_role` / `api.unsave_role` | JobCard |
 | `GET /me/applications` → `{ applied, saved }` | `api.my_applications` | Applications |
 | **Recruiter** | | |
 | `GET /dashboard?roleId=` | `api.dashboard` | Dashboard |
 | `GET /talent?roleId=&field=&openOnly=&minScore=&q=` | `api.search_talent` | Search Talent |
 | `GET /roles/mine` | `api.my_roles` (with screened/shortlisted counts) | My Roles |
-| `POST /roles` · `PATCH /roles/:id` | `api.create_role` · `api.update_role` | PostRoleModal |
+| `POST /roles` · `POST /roles/update` | `api.create_role` · `api.update_role` | PostRoleModal |
 | `GET /shortlists?roleId=` | `api.shortlists` | Shortlists |
-| `POST` / `DELETE /shortlists` | `api.add_shortlist` / `api.remove_shortlist` | CandidateCard, CandidateModal |
-| `PATCH /applications/:id/status` | `api.set_application_status` | recruiter pipeline |
+| `POST /shortlists` · `POST /shortlists/remove` | `api.add_shortlist` / `api.remove_shortlist` | CandidateCard, CandidateModal |
+| `POST /applications/status` | `api.set_application_status` | recruiter pipeline |
 
 ---
 
@@ -850,7 +860,7 @@ docs/
 |---|---|---|
 | **0. Foundations** ✅ | Clean base | Install Git + Node; init repo; ESLint/Prettier; TypeScript setup; fix modal bug and seed inconsistencies; add `apiClient` + hooks over a mock backend that reads `seed.js` |
 | **1. Platform + accounts** | Real login | Supabase project + schema; n8n instance; `SUB · auth.verify`, `SUB · errors.respond`; `GET /me`, onboarding endpoints; route guards |
-| **2. Portfolio** | Persistent work | Projects + media + signed uploads; My Portfolio, Profile, Discover via n8n |
+| **2. Portfolio** | Persistent work | Projects + images (direct uploads with storage policies) + style breakdown + public feed + demo accounts; My Portfolio, Profile, Discover via n8n — see [phase-2-setup.md](phase-2-setup.md) |
 | **3. Roles & matching** | Core value | Roles endpoints; `matching.*` SQL functions; Find Jobs, Dashboard, Search Talent, My Roles |
 | **4. Pipeline** | Hiring loop | Applications, events, saved roles, shortlists |
 | **5. AI** | "Folio does the matching" | `SUB · ai.callClaude`, suggest-fields, summarize job, `ai_runs` |
