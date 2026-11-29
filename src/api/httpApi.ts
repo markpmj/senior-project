@@ -6,6 +6,7 @@
 import { DEFAULT_COVER } from "../lib/covers.ts";
 import type { ApiClient } from "./apiClient.ts";
 import type {
+  Applicant,
   Candidate,
   Dashboard,
   Designer,
@@ -14,6 +15,7 @@ import type {
   MyPortfolio,
   MyProject,
   Project,
+  ShortlistEntry,
   StyleSlice,
   UploadedImage,
 } from "./types.ts";
@@ -80,6 +82,14 @@ interface WireDashboard extends Omit<Dashboard, "candidates"> {
   candidates: WireCandidate[];
 }
 
+interface WireApplicant extends Omit<Applicant, "designer"> {
+  designer: WireDesigner;
+}
+
+interface WireShortlistEntry extends Omit<ShortlistEntry, "designer"> {
+  designer: WireDesigner;
+}
+
 /** Direct access to Supabase Storage for the signed-in user's files. */
 export interface MediaStorage {
   publicUrl(path: string): string;
@@ -104,19 +114,19 @@ export function createHttpApi(client: ApiClient, storage: MediaStorage): FolioAp
     linkUrl: p.linkUrl,
   });
 
-  const toCandidate = (c: WireCandidate): Candidate => ({
-    ...c,
-    designer: {
-      ...c.designer,
-      projects: c.designer.projects.map((p) => ({
-        id: p.id,
-        title: p.title,
-        fields: p.fields,
-        cover: p.coverStyle ?? DEFAULT_COVER,
-        coverImage: p.coverPath ? storage.publicUrl(p.coverPath) : null,
-      })),
-    },
+  const toDesigner = (d: WireDesigner): Designer => ({
+    ...d,
+    projects: d.projects.map((p) => ({
+      id: p.id,
+      title: p.title,
+      fields: p.fields,
+      cover: p.coverStyle ?? DEFAULT_COVER,
+      coverImage: p.coverPath ? storage.publicUrl(p.coverPath) : null,
+    })),
   });
+
+  const toCandidate = (c: WireCandidate): Candidate => ({ ...c, designer: toDesigner(c.designer) });
+  const toApplicant = (a: WireApplicant): Applicant => ({ ...a, designer: toDesigner(a.designer) });
 
   const toMyProject = (p: WireMyProject): MyProject => ({
     id: p.id,
@@ -192,13 +202,30 @@ export function createHttpApi(client: ApiClient, storage: MediaStorage): FolioAp
       return list.map(toCandidate);
     },
 
-    // Phase 4 — pipeline (still mocked in http mode — see LIVE_OPERATIONS).
-    // Paths follow docs/ARCHITECTURE.md §10.2: fixed paths, ids in the body.
+    // Phase 4 — pipeline (fixed paths, ids in the body or query)
     getMyApplications: () => client.get("/me/applications"),
-    applyToRole: (roleId) => client.post("/roles/apply", { roleId }),
+    applyToRole: (roleId, note) =>
+      client.post("/roles/apply", { roleId, note: note?.trim() || undefined }),
+    withdrawApplication: (roleId) => client.post("/roles/withdraw", { roleId }),
     setRoleSaved: (roleId, saved) =>
       client.post(saved ? "/roles/save" : "/roles/unsave", { roleId }),
-    getShortlists: ({ roleId }) => client.get("/shortlists", { roleId }),
-    addShortlist: (body) => client.post("/shortlists", body),
+    getApplicants: async (roleId) => {
+      const list = await client.get<WireApplicant[]>("/applicants", { roleId });
+      return list.map(toApplicant);
+    },
+    setApplicationStatus: async (applicationId, status) =>
+      toApplicant(
+        await client.post<WireApplicant>("/applications/status", { applicationId, status }),
+      ),
+    getShortlists: async ({ roleId }) => {
+      const list = await client.get<WireShortlistEntry[]>("/shortlists", { roleId });
+      return list.map((s) => ({ ...s, designer: toDesigner(s.designer) }));
+    },
+    addShortlist: async (body) => {
+      await client.post("/shortlists", body);
+    },
+    removeShortlist: async (body) => {
+      await client.post("/shortlists/remove", body);
+    },
   };
 }

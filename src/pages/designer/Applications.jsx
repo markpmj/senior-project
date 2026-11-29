@@ -76,7 +76,7 @@ export default function Applications() {
         ) : list.length > 0 ? (
           <div className="mx-auto max-w-3xl space-y-5">
             {list.map((r) => (
-              <JobCard key={r.id} role={r} />
+              <JobCard key={r.id} role={r} showApplication={tab === "applied"} />
             ))}
           </div>
         ) : (

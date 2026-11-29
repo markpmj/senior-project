@@ -5,17 +5,29 @@ import FieldTag from "../../components/FieldTag.jsx";
 import MatchBadge from "../../components/MatchBadge.jsx";
 import CandidateModal from "../../components/CandidateModal.jsx";
 import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
-import { useMyRoles, useShortlists } from "../../api/hooks.ts";
+import { useRole } from "../../context/RoleContext.jsx";
+import { useMyRoles, useRemoveShortlist, useShortlists } from "../../api/hooks.ts";
 import { features } from "../../api/index.ts";
 
 const entryKey = (s) => `${s.designer.id}-${s.role.id}`;
 
 export default function Shortlists() {
+  const { showToast } = useRole();
   const [filter, setFilter] = useState("all");
   const [activeKey, setActiveKey] = useState(null);
   const { data: roles = [] } = useMyRoles();
   const shortlists = useShortlists(filter === "all" ? null : filter);
+  const removeShortlist = useRemoveShortlist();
   const rows = shortlists.data ?? [];
+
+  const remove = (s) =>
+    removeShortlist.mutate(
+      { roleId: s.role.id, designerId: s.designer.id },
+      {
+        onSuccess: () => showToast(`${s.designer.name} removed from the shortlist`),
+        onError: (e) => showToast(e.message),
+      },
+    );
 
   const activeEntry = rows.find((s) => entryKey(s) === activeKey);
   const activeCandidate = activeEntry
@@ -101,8 +113,9 @@ export default function Shortlists() {
                       )}
                     </div>
                     <p className="text-sm text-muted">
-                      {d.recruiterTitle} · {d.primaryField} · {d.location}
+                      {[d.recruiterTitle, d.primaryField, d.location].filter(Boolean).join(" · ")}
                     </p>
+                    {s.note && <p className="mt-1 text-sm italic text-body">“{s.note}”</p>}
                     <div className="mt-2 flex flex-wrap gap-2">
                       {d.fields.map((f) => (
                         <FieldTag key={f} field={f} size="sm" />
@@ -116,6 +129,14 @@ export default function Shortlists() {
                   <MatchBadge score={s.score} />
                   <button onClick={() => setActiveKey(entryKey(s))} className="btn-outline py-2">
                     Open
+                  </button>
+                  <button
+                    onClick={() => remove(s)}
+                    disabled={removeShortlist.isPending}
+                    className="px-2 py-2 text-sm font-semibold text-muted transition hover:text-clay disabled:opacity-50"
+                    aria-label={`Remove ${d.name} from the shortlist for ${role.title}`}
+                  >
+                    Remove
                   </button>
                 </div>
               );

@@ -12,6 +12,7 @@ import type {
   JobFilter,
   Me,
   MyProject,
+  RecruiterStatus,
   TalentQuery,
   UpdateMeInput,
 } from "./types.ts";
@@ -27,6 +28,7 @@ export const queryKeys = {
   dashboard: (roleId: string) => ["dashboard", roleId] as const,
   talent: (query: TalentQuery) => ["talent", query] as const,
   shortlists: (roleId: string | null) => ["shortlists", roleId ?? "all"] as const,
+  applicants: (roleId: string) => ["applicants", roleId] as const,
 };
 
 // ── Queries ───────────────────────────────────────────────────────────────
@@ -235,37 +237,81 @@ export function useCloseRole() {
 
 // ── Pipeline mutations (Phase 4) ──────────────────────────────────────────
 
-export function useApplyToRole() {
+/** Anything in the pipeline changes both sides' lists and counts. */
+function useInvalidatePipeline() {
   const queryClient = useQueryClient();
+  return () => {
+    for (const key of [
+      ["jobs"],
+      queryKeys.applications,
+      ["applicants"],
+      ["shortlists"],
+      ["dashboard"],
+      ["talent"],
+      ["roles"],
+    ]) {
+      queryClient.invalidateQueries({ queryKey: key });
+    }
+  };
+}
+
+export function useApplyToRole() {
+  const invalidate = useInvalidatePipeline();
   return useMutation({
-    mutationFn: (roleId: string) => api.applyToRole(roleId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["jobs"] });
-      queryClient.invalidateQueries({ queryKey: queryKeys.applications });
-    },
+    mutationFn: ({ roleId, note }: { roleId: string; note?: string }) =>
+      api.applyToRole(roleId, note),
+    onSuccess: invalidate,
+  });
+}
+
+export function useWithdrawApplication() {
+  const invalidate = useInvalidatePipeline();
+  return useMutation({
+    mutationFn: (roleId: string) => api.withdrawApplication(roleId),
+    onSuccess: invalidate,
   });
 }
 
 export function useSetRoleSaved() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidatePipeline();
   return useMutation({
     mutationFn: ({ roleId, saved }: { roleId: string; saved: boolean }) =>
       api.setRoleSaved(roleId, saved),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["jobs"] });
-      queryClient.invalidateQueries({ queryKey: queryKeys.applications });
-    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useApplicants(roleId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.applicants(roleId ?? ""),
+    queryFn: () => api.getApplicants(roleId as string),
+    enabled: Boolean(roleId),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSetApplicationStatus() {
+  const invalidate = useInvalidatePipeline();
+  return useMutation({
+    mutationFn: ({ applicationId, status }: { applicationId: string; status: RecruiterStatus }) =>
+      api.setApplicationStatus(applicationId, status),
+    onSuccess: invalidate,
   });
 }
 
 export function useAddShortlist() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidatePipeline();
   return useMutation({
-    mutationFn: (params: { roleId: string; designerId: string }) => api.addShortlist(params),
-    onSuccess: () => {
-      for (const key of [["dashboard"], ["talent"], ["shortlists"], ["roles"]]) {
-        queryClient.invalidateQueries({ queryKey: key });
-      }
-    },
+    mutationFn: (params: { roleId: string; designerId: string; note?: string }) =>
+      api.addShortlist(params),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRemoveShortlist() {
+  const invalidate = useInvalidatePipeline();
+  return useMutation({
+    mutationFn: (params: { roleId: string; designerId: string }) => api.removeShortlist(params),
+    onSuccess: invalidate,
   });
 }

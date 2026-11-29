@@ -281,6 +281,52 @@ describe("http portfolio API", () => {
     ]);
   });
 
+  it("sends pipeline ids in the body or query, never the path", async () => {
+    const { api, calls } = setup({
+      "POST /roles/apply": {},
+      "POST /roles/withdraw": {},
+      "POST /roles/unsave": {},
+      "POST /applications/status": { designer: { projects: [] } },
+      "POST /shortlists/remove": {},
+    });
+    await api.applyToRole("r1", "  Hi  ");
+    await api.applyToRole("r1", "   ");
+    await api.withdrawApplication("r1");
+    await api.setRoleSaved("r1", false);
+    await api.setApplicationStatus("a1", "interview");
+    await api.removeShortlist({ roleId: "r1", designerId: "d1" });
+    expect(calls.map((c) => [c.method, c.url.replace(BASE, ""), c.body])).toEqual([
+      ["POST", "/roles/apply", { roleId: "r1", note: "Hi" }],
+      ["POST", "/roles/apply", { roleId: "r1" }],
+      ["POST", "/roles/withdraw", { roleId: "r1" }],
+      ["POST", "/roles/unsave", { roleId: "r1" }],
+      ["POST", "/applications/status", { applicationId: "a1", status: "interview" }],
+      ["POST", "/shortlists/remove", { roleId: "r1", designerId: "d1" }],
+    ]);
+  });
+
+  it("gives applicants' project covers image URLs", async () => {
+    const { api, calls } = setup({
+      "GET /applicants": [
+        {
+          id: "a1",
+          status: "applied",
+          events: [],
+          roleId: "r1",
+          designer: {
+            ...designer,
+            projects: [
+              { id: "p1", title: "Up", fields: [], coverPath: "u/p1/a.jpg", coverStyle: null },
+            ],
+          },
+        },
+      ],
+    });
+    const list = await api.getApplicants("r1");
+    expect(calls[0].url).toBe(`${BASE}/applicants?roleId=r1`);
+    expect(list[0].designer.projects[0].coverImage).toBe("https://cdn.test/u/p1/a.jpg");
+  });
+
   it("uploads through storage, not n8n", async () => {
     const { api, calls, storage } = setup({});
     const file = new File([new Uint8Array([1])], "a.jpg", { type: "image/jpeg" });

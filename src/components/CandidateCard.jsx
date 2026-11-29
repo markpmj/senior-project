@@ -3,27 +3,17 @@ import Avatar from "./Avatar.jsx";
 import FieldTag from "./FieldTag.jsx";
 import MatchBadge from "./MatchBadge.jsx";
 import Cover from "./Cover.jsx";
-import { useRole } from "../context/RoleContext.jsx";
-import { useAddShortlist } from "../api/hooks.ts";
+import { useShortlistToggle } from "./useShortlistToggle.js";
 import { features } from "../api/index.ts";
 
 // A candidate (designer) card in the recruiter dashboard / search grid.
 // Fit is shown as a plain-language match label — no numeric score.
-// `candidate` comes from the API (score, explanation and shortlisted are server values).
+// `candidate` comes from the API (score, explanation, shortlisted and applied
+// are server values).
 export default function CandidateCard({ candidate, roleId, onOpen, activeField }) {
-  const { showToast } = useRole();
-  const addShortlist = useAddShortlist();
   const { designer, score, explanation, shortlisted } = candidate;
   const covers = designer.projects.slice(0, 3);
-
-  const shortlist = () =>
-    addShortlist.mutate(
-      { roleId, designerId: designer.id },
-      {
-        onSuccess: () => showToast(`${designer.name} shortlisted`),
-        onError: (e) => showToast(e.message),
-      },
-    );
+  const { toggle: shortlist, pending } = useShortlistToggle(roleId, designer, shortlisted);
 
   return (
     <div className="card flex flex-col overflow-hidden">
@@ -73,7 +63,12 @@ export default function CandidateCard({ candidate, roleId, onOpen, activeField }
           ))}
         </div>
 
-        <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-4">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+          {candidate.applied && (
+            <span className="rounded-full bg-teal px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+              Applied
+            </span>
+          )}
           {designer.openToWork && (
             <span className="rounded-full bg-teal-wash px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-teal">
               Open to work
@@ -82,7 +77,9 @@ export default function CandidateCard({ candidate, roleId, onOpen, activeField }
           {features.pipeline ? (
             <button
               onClick={shortlist}
-              disabled={shortlisted || addShortlist.isPending}
+              disabled={pending}
+              aria-pressed={shortlisted}
+              title={shortlisted ? "Remove from shortlist" : undefined}
               className="btn-outline ml-auto py-2 disabled:opacity-70"
             >
               {shortlisted ? <Check size={15} /> : <Plus size={15} />}

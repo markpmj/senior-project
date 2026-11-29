@@ -7,12 +7,14 @@ Exported n8n workflows for the Folio backend. Credentials are **not** included.
 | `workflows/folio-api.json` | Phase 1 API: `GET /me`, `PATCH /me`, `POST /onboarding/designer`, `POST /onboarding/company` |
 | `workflows/folio-api-portfolio.json` | Phase 2 API: `GET /feed` (public), `GET /me/projects`, `POST /projects`, `POST /projects/media`, `POST /projects/publish`, `POST /projects/delete` (project id in the body) |
 | `workflows/folio-api-roles.json` | Phase 3 API: `GET /jobs`, `GET /roles/mine`, `POST /roles`, `POST /roles/close`, `GET /dashboard`, `GET /talent` (role id in the query or body) |
+| `workflows/folio-api-pipeline.json` | Phase 4 API: `GET /me/applications`, `POST /roles/apply`, `POST /roles/withdraw`, `POST /roles/save`, `POST /roles/unsave`, `GET /applicants`, `POST /applications/status`, `GET /shortlists`, `POST /shortlists`, `POST /shortlists/remove` |
 
 Each is imported as its own workflow (they share the credential). Setup,
 required credential and the API contract:
 [docs/phase-1-setup.md](../docs/phase-1-setup.md) ·
 [docs/phase-2-setup.md](../docs/phase-2-setup.md) ·
-[docs/phase-3-setup.md](../docs/phase-3-setup.md).
+[docs/phase-3-setup.md](../docs/phase-3-setup.md) ·
+[docs/phase-4-setup.md](../docs/phase-4-setup.md).
 
 After changing a workflow in n8n, export it again (**⋯ → Download**) and replace
 the file here so the repository stays the source of truth. Check the export

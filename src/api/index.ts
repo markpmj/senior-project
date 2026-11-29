@@ -43,6 +43,19 @@ export const PHASE_3_OPERATIONS = [
   "searchTalent",
 ] as const satisfies readonly Operation[];
 
+/** Phase 4 — pipeline (workflow "Folio API · Pipeline"). */
+export const PHASE_4_OPERATIONS = [
+  "getMyApplications",
+  "applyToRole",
+  "withdrawApplication",
+  "setRoleSaved",
+  "getApplicants",
+  "setApplicationStatus",
+  "getShortlists",
+  "addShortlist",
+  "removeShortlist",
+] as const satisfies readonly Operation[];
+
 /**
  * Operations served by the real backend in http mode. Add a phase's list once
  * its n8n workflow is live (check with `npm run check:live`).
@@ -51,6 +64,7 @@ export const LIVE_OPERATIONS: readonly Operation[] = [
   ...PHASE_1_OPERATIONS,
   ...PHASE_2_OPERATIONS,
   ...PHASE_3_OPERATIONS,
+  ...PHASE_4_OPERATIONS,
 ];
 
 const HTTP_MODE = import.meta.env.VITE_API_MODE === "http";

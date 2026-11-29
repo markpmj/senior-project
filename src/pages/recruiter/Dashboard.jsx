@@ -167,6 +167,21 @@ export default function Dashboard() {
                 value={data.funnel.shortlisted}
                 total={data.funnel.sourced}
               />
+              {data.stats.applicants !== undefined && (
+                <FunnelRow
+                  label="Applied"
+                  value={data.stats.applicants}
+                  total={Math.max(data.funnel.sourced, data.stats.applicants)}
+                />
+              )}
+              {data.stats.applicants > 0 && (
+                <button
+                  onClick={() => navigate(`/applicants?roleId=${encodeURIComponent(roleId)}`)}
+                  className="btn-outline w-full py-2"
+                >
+                  Review {data.stats.applicants} applicant{data.stats.applicants === 1 ? "" : "s"}
+                </button>
+              )}
             </div>
           )}
         </div>
