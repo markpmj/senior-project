@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import {
   Briefcase,
   Sparkles,
@@ -8,22 +8,43 @@ import {
   ChevronDown,
   Timer,
   Search,
+  Plus,
 } from "lucide-react";
 import CandidateCard from "../../components/CandidateCard.jsx";
 import CandidateModal from "../../components/CandidateModal.jsx";
 import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
 import { useDashboard, useMyRoles } from "../../api/hooks.ts";
+import { useSelectedRole } from "./useSelectedRole.js";
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { data: roles = [] } = useMyRoles();
-  const [selectedRoleId, setSelectedRoleId] = useState(null);
+  const { openPostRole } = useOutletContext();
+  const myRoles = useMyRoles();
+  const { roles, roleId, selectRole } = useSelectedRole(myRoles.data);
   const [activeId, setActiveId] = useState(null);
-  const roleId = selectedRoleId ?? roles[0]?.id;
   const dashboard = useDashboard(roleId);
   const data = dashboard.data;
   // Look the open candidate up in fresh data so its Shortlist state stays live.
   const activeCandidate = data?.candidates.find((c) => c.designer.id === activeId) ?? null;
+
+  if (myRoles.isSuccess && roles.length === 0) {
+    return (
+      <div>
+        <p className="eyebrow">Hiring desk</p>
+        <h1 className="page-title mt-1">Dashboard</h1>
+        <div className="card mt-6 px-6 py-12 text-center">
+          <p className="text-[17px] font-semibold text-ink">No live roles yet</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted">
+            Post a role and Folio screens every published portfolio against it — the best fits show
+            up here before you've opened a single one.
+          </p>
+          <button onClick={openPostRole} className="btn-teal mx-auto mt-5">
+            <Plus size={16} /> Post a role
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
@@ -41,7 +62,7 @@ export default function Dashboard() {
             <div className="relative mt-2">
               <select
                 value={roleId ?? ""}
-                onChange={(e) => setSelectedRoleId(e.target.value)}
+                onChange={(e) => selectRole(e.target.value)}
                 aria-label="Scoring against role"
                 className="appearance-none rounded-xl border border-line bg-white py-2.5 pl-4 pr-10 text-[15px] font-medium text-ink outline-none focus:border-teal"
               >
@@ -102,6 +123,15 @@ export default function Dashboard() {
                 {data.role.title} · {data.role.location}
               </span>
             </div>
+            {data.candidates.length === 0 && (
+              <div className="card mt-4 px-6 py-10 text-center">
+                <p className="font-semibold text-ink">No portfolios to screen yet</p>
+                <p className="mx-auto mt-1 max-w-md text-sm text-muted">
+                  Designers are matched as soon as they publish work. Check back soon, or widen the
+                  brief's creative fields.
+                </p>
+              </div>
+            )}
             <div className="mt-4 grid gap-6 sm:grid-cols-2">
               {data.candidates.map((c) => (
                 <CandidateCard
@@ -145,10 +175,15 @@ export default function Dashboard() {
           <h3 className="text-[15px] font-semibold text-ink">How this works</h3>
           <p className="mt-2 text-sm leading-relaxed text-muted">
             Every portfolio is tagged by creative field the moment it's published. Folio compares
-            that mix to the fields in your brief, weights it by how much of their practice each field
-            represents, and describes the fit in plain language.
+            that mix to the fields in your brief, weights it by how much of their practice each
+            field represents, and describes the fit in plain language.
           </p>
-          <button onClick={() => navigate("/talent")} className="btn-outline mt-4 w-full">
+          <button
+            onClick={() =>
+              navigate(roleId ? `/talent?roleId=${encodeURIComponent(roleId)}` : "/talent")
+            }
+            className="btn-outline mt-4 w-full"
+          >
             <Search size={15} /> Search by the work
           </button>
         </div>

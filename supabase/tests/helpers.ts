@@ -66,8 +66,11 @@ export type Envelope<T = Record<string, unknown>> = {
   body: { data?: T; error?: { code: string; message: string } };
 };
 
-/** A fresh database with every migration applied (optionally the demo seed). */
-export async function createDb({ seed = false }: { seed?: boolean } = {}) {
+/**
+ * A fresh database with every migration applied, optionally with the demo
+ * designers (`seed`) and the demo companies and roles (`roles`).
+ */
+export async function createDb({ seed = false, roles = false }: { seed?: boolean; roles?: boolean } = {}) {
   const db = new PGlite();
   await db.exec(SUPABASE_STUB);
   const migrations = join(root, "migrations");
@@ -76,6 +79,9 @@ export async function createDb({ seed = false }: { seed?: boolean } = {}) {
   }
   if (seed) {
     await db.exec(readFileSync(join(root, "seed", "demo_accounts.sql"), "utf8"));
+  }
+  if (roles) {
+    await db.exec(readFileSync(join(root, "seed", "demo_roles.sql"), "utf8"));
   }
   return db;
 }

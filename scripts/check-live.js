@@ -5,7 +5,8 @@
 //   2. Supabase Auth is reachable with the publishable key
 //   3. the n8n API is reachable and rejects missing / bad tokens
 //   4. (optional) CORS for a deployed front end
-//   5. with a test account: log in → GET /me → PATCH /me → onboarding paths
+//   5. with a test account: log in → GET /me → PATCH /me → onboarding paths,
+//      then the portfolio flow (Phase 2) and the roles checks (Phase 3)
 //
 // Step 5 needs a dedicated TEST account (never a real one) in .env.local:
 //   SMOKE_TEST_EMAIL=...
@@ -53,6 +54,7 @@ async function step(name, fn) {
 }
 
 let portfolioLive = false;
+let rolesLive = false;
 // 1×1 transparent PNG used to test uploads.
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -140,6 +142,37 @@ if (!failed) {
         }
         if (res.status !== 401) throw new Error(`expected 401, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
         record("ok", `POST ${path} without token → 401`);
+      });
+    }
+  }
+
+  // Phase 3 — roles workflow (warning, not failure, until it's set up)
+  await step("GET /jobs signed out", async () => {
+    const res = await request(`${api}/jobs`);
+    if (res.status === 404) {
+      record("warn", "Roles API not live yet", "GET /jobs → 404: import and publish the Phase 3 workflow (docs/phase-3-setup.md)");
+      return;
+    }
+    if (res.status !== 401) throw new Error(`expected 401, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
+    rolesLive = true;
+    record("ok", "GET /jobs without token → 401");
+  });
+  if (rolesLive) {
+    const routes = [
+      ["GET", "/roles/mine"],
+      ["GET", "/dashboard"],
+      ["GET", "/talent"],
+      ["POST", "/roles"],
+      ["POST", "/roles/close"],
+    ];
+    for (const [method, path] of routes) {
+      await step(`${method} ${path} without token → 401`, async () => {
+        const res = await request(`${api}${path}`, { method, body: method === "POST" ? {} : undefined });
+        if (res.status === 404) {
+          throw new Error("HTTP 404 — webhook missing: re-import n8n/workflows/folio-api-roles.json (docs/phase-3-setup.md)");
+        }
+        if (res.status !== 401) throw new Error(`expected 401, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
+        record("ok", `${method} ${path} without token → 401`);
       });
     }
   }
@@ -259,9 +292,45 @@ if (!failed) {
         }
 
         if (portfolioLive) await portfolioFlow({ auth, token, userId });
+        if (rolesLive) await rolesFlow({ auth });
       }
     }
   }
+}
+
+// ── Phase 3: read-only checks plus validation paths (creates nothing) ────────
+async function rolesFlow({ auth }) {
+  console.log("\nRoles and matching (test account — read-only)");
+
+  await step("GET /jobs", async () => {
+    const res = await request(`${api}/jobs?limit=5`, { headers: auth });
+    if (res.status !== 200 || !Array.isArray(res.json?.data)) throw new Error(`HTTP ${res.status} ${res.text.slice(0, 160)}`);
+    const jobs = res.json.data;
+    const matched = jobs.filter((j) => j.match).length;
+    record("ok", "GET /jobs", `${jobs.length} live role(s), ${matched} with a match score`);
+  });
+
+  await step("GET /roles/mine", async () => {
+    const res = await request(`${api}/roles/mine`, { headers: auth });
+    if (res.status !== 200 || !Array.isArray(res.json?.data)) throw new Error(`HTTP ${res.status} ${res.text.slice(0, 160)}`);
+    record("ok", "GET /roles/mine", `${res.json.data.length} role(s) for the test account's companies`);
+  });
+
+  await step("POST /roles invalid → 400", async () => {
+    const res = await request(`${api}/roles`, { method: "POST", headers: auth, body: { title: "" } });
+    // 400 when the test account has a company; 403 no_company before it has one
+    const code = res.json?.error?.code;
+    if (!(res.status === 400 && code === "invalid_title") && !(res.status === 403 && code === "no_company")) {
+      throw new Error(`expected 400 invalid_title, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
+    }
+    record("ok", "POST /roles invalid → " + res.status, "validation works; nothing created");
+  });
+
+  await step("GET /dashboard for an unknown role → 404", async () => {
+    const res = await request(`${api}/dashboard?roleId=00000000-0000-0000-0000-000000000000`, { headers: auth });
+    if (res.status !== 404) throw new Error(`expected 404, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
+    record("ok", "GET /dashboard for an unknown role → 404", "other companies' roles stay hidden");
+  });
 }
 
 // ── Phase 2: create → upload → attach → publish → feed → delete (cleans up) ──

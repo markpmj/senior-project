@@ -1,0 +1,741 @@
+{
+  "name": "Folio API · Roles",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "api/v1/jobs",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5180"
+        }
+      },
+      "id": "9b3f1d20-0001-4c3a-9d31-000000000001",
+      "name": "GET /jobs",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5d2a8c6e-3b1f-4a7c-9e40-2b3f1a000001"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r01",
+              "name": "endpoint",
+              "value": "jobs",
+              "type": "string"
+            },
+            {
+              "id": "r02",
+              "name": "input",
+              "value": "={{ { filter: $json.query.filter, sort: $json.query.sort, limit: $json.query.limit } }}",
+              "type": "object"
+            },
+            {
+              "id": "r03",
+              "name": "authorization",
+              "value": "={{ $json.headers.authorization ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "r04",
+              "name": "public",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9b3f1d20-0002-4c3a-9d31-000000000001",
+      "name": "Route: jobs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "api/v1/roles/mine",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5180"
+        }
+      },
+      "id": "9b3f1d20-0001-4c3a-9d31-000000000002",
+      "name": "GET /roles/mine",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        180
+      ],
+      "webhookId": "5d2a8c6e-3b1f-4a7c-9e40-2b3f1a000002"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r11",
+              "name": "endpoint",
+              "value": "my_roles",
+              "type": "string"
+            },
+            {
+              "id": "r12",
+              "name": "input",
+              "value": "={{ {} }}",
+              "type": "object"
+            },
+            {
+              "id": "r13",
+              "name": "authorization",
+              "value": "={{ $json.headers.authorization ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "r14",
+              "name": "public",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9b3f1d20-0002-4c3a-9d31-000000000002",
+      "name": "Route: my_roles",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "api/v1/roles",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5180"
+        }
+      },
+      "id": "9b3f1d20-0001-4c3a-9d31-000000000003",
+      "name": "POST /roles",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        360
+      ],
+      "webhookId": "5d2a8c6e-3b1f-4a7c-9e40-2b3f1a000003"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r21",
+              "name": "endpoint",
+              "value": "create_role",
+              "type": "string"
+            },
+            {
+              "id": "r22",
+              "name": "input",
+              "value": "={{ $json.body ?? {} }}",
+              "type": "object"
+            },
+            {
+              "id": "r23",
+              "name": "authorization",
+              "value": "={{ $json.headers.authorization ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "r24",
+              "name": "public",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9b3f1d20-0002-4c3a-9d31-000000000003",
+      "name": "Route: create_role",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "api/v1/roles/close",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5180"
+        }
+      },
+      "id": "9b3f1d20-0001-4c3a-9d31-000000000004",
+      "name": "POST /roles/close",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        540
+      ],
+      "webhookId": "5d2a8c6e-3b1f-4a7c-9e40-2b3f1a000004"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r31",
+              "name": "endpoint",
+              "value": "close_role",
+              "type": "string"
+            },
+            {
+              "id": "r32",
+              "name": "input",
+              "value": "={{ { roleId: $json.body?.roleId ?? null } }}",
+              "type": "object"
+            },
+            {
+              "id": "r33",
+              "name": "authorization",
+              "value": "={{ $json.headers.authorization ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "r34",
+              "name": "public",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9b3f1d20-0002-4c3a-9d31-000000000004",
+      "name": "Route: close_role",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "api/v1/dashboard",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5180"
+        }
+      },
+      "id": "9b3f1d20-0001-4c3a-9d31-000000000005",
+      "name": "GET /dashboard",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        720
+      ],
+      "webhookId": "5d2a8c6e-3b1f-4a7c-9e40-2b3f1a000005"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r41",
+              "name": "endpoint",
+              "value": "dashboard",
+              "type": "string"
+            },
+            {
+              "id": "r42",
+              "name": "input",
+              "value": "={{ { roleId: $json.query.roleId } }}",
+              "type": "object"
+            },
+            {
+              "id": "r43",
+              "name": "authorization",
+              "value": "={{ $json.headers.authorization ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "r44",
+              "name": "public",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9b3f1d20-0002-4c3a-9d31-000000000005",
+      "name": "Route: dashboard",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "api/v1/talent",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5180"
+        }
+      },
+      "id": "9b3f1d20-0001-4c3a-9d31-000000000006",
+      "name": "GET /talent",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        900
+      ],
+      "webhookId": "5d2a8c6e-3b1f-4a7c-9e40-2b3f1a000006"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r51",
+              "name": "endpoint",
+              "value": "talent",
+              "type": "string"
+            },
+            {
+              "id": "r52",
+              "name": "input",
+              "value": "={{ { roleId: $json.query.roleId, field: $json.query.field, openOnly: $json.query.openOnly, minScore: $json.query.minScore, q: $json.query.q } }}",
+              "type": "object"
+            },
+            {
+              "id": "r53",
+              "name": "authorization",
+              "value": "={{ $json.headers.authorization ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "r54",
+              "name": "public",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9b3f1d20-0002-4c3a-9d31-000000000006",
+      "name": "Route: talent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "m1",
+              "name": "supabaseUrl",
+              "value": "https://YOUR-PROJECT-REF.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "m2",
+              "name": "supabaseAnonKey",
+              "value": "YOUR-SUPABASE-ANON-OR-PUBLISHABLE-KEY",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9b3f1d20-0003-4c3a-9d31-000000000001",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.supabaseUrl }}/auth/v1/user",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.supabaseAnonKey }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $json.authorization }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "9b3f1d20-0003-4c3a-9d31-000000000002",
+      "name": "Verify token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "n1",
+              "leftValue": "={{ ($json.statusCode === 200 && !!$json.body?.id) || $('Config').item.json.public === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9b3f1d20-0003-4c3a-9d31-000000000003",
+      "name": "Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select api.dispatch($1, nullif($2, '')::uuid, $3::jsonb) as result",
+        "options": {
+          "queryReplacement": "={{ [ $('Config').item.json.endpoint, ($json.statusCode === 200 && $json.body?.id) ? $json.body.id : '', JSON.stringify($('Config').item.json.input ?? {}) ] }}"
+        }
+      },
+      "id": "9b3f1d20-0003-4c3a-9d31-000000000004",
+      "name": "Run api.dispatch",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        350
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Folio Supabase (n8n_api)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.result.body }}",
+        "options": {
+          "responseCode": "={{ $json.result.status }}"
+        }
+      },
+      "id": "9b3f1d20-0003-4c3a-9d31-000000000005",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":{\"code\":\"unauthorized\",\"message\":\"Sign in to continue.\"}}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "9b3f1d20-0003-4c3a-9d31-000000000006",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        610
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":{\"code\":\"server_error\",\"message\":\"Something went wrong. Please try again.\"}}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "9b3f1d20-0003-4c3a-9d31-000000000007",
+      "name": "Respond 500",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        450
+      ]
+    }
+  ],
+  "connections": {
+    "GET /jobs": {
+      "main": [
+        [
+          {
+            "node": "Route: jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: jobs": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /roles/mine": {
+      "main": [
+        [
+          {
+            "node": "Route: my_roles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: my_roles": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /roles": {
+      "main": [
+        [
+          {
+            "node": "Route: create_role",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: create_role": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /roles/close": {
+      "main": [
+        [
+          {
+            "node": "Route: close_role",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: close_role": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /dashboard": {
+      "main": [
+        [
+          {
+            "node": "Route: dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: dashboard": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /talent": {
+      "main": [
+        [
+          {
+            "node": "Route: talent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: talent": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Verify token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify token": {
+      "main": [
+        [
+          {
+            "node": "Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Run api.dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run api.dispatch": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 500",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

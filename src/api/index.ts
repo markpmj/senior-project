@@ -32,14 +32,41 @@ export const PHASE_2_OPERATIONS = [
   "deleteProject",
 ] as const satisfies readonly Operation[];
 
+/** Phase 3 — roles and matching (workflow "Folio API · Roles"). */
+export const PHASE_3_OPERATIONS = [
+  "getJobs",
+  "getMatchedForYou",
+  "getMyRoles",
+  "createRole",
+  "closeRole",
+  "getDashboard",
+  "searchTalent",
+] as const satisfies readonly Operation[];
+
 /**
  * Operations served by the real backend in http mode. Add a phase's list once
  * its n8n workflow is live (check with `npm run check:live`).
  */
-export const LIVE_OPERATIONS: readonly Operation[] = [...PHASE_1_OPERATIONS, ...PHASE_2_OPERATIONS];
+export const LIVE_OPERATIONS: readonly Operation[] = [
+  ...PHASE_1_OPERATIONS,
+  ...PHASE_2_OPERATIONS,
+  ...PHASE_3_OPERATIONS,
+];
+
+const HTTP_MODE = import.meta.env.VITE_API_MODE === "http";
+const isLive = (op: Operation) => !HTTP_MODE || LIVE_OPERATIONS.includes(op);
+
+/**
+ * What the UI may offer. A mocked operation can only act on mocked data, so
+ * once roles come from the real backend, Apply / Save / Shortlist (Phase 4)
+ * stay off until they are live too.
+ */
+export const features = {
+  pipeline: isLive("applyToRole") || !isLive("getJobs"),
+};
 
 function createApi(): FolioApi {
-  if (import.meta.env.VITE_API_MODE !== "http") return mockApi;
+  if (!HTTP_MODE) return mockApi;
 
   const baseUrl = import.meta.env.VITE_API_BASE_URL;
   if (!baseUrl) throw new Error("VITE_API_MODE=http requires VITE_API_BASE_URL.");

@@ -4,6 +4,7 @@ import { Send } from "lucide-react";
 import JobCard from "../../components/JobCard.jsx";
 import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
 import { useMyApplications } from "../../api/hooks.ts";
+import { features } from "../../api/index.ts";
 
 const TABS = [
   { key: "applied", label: "Applied" },
@@ -15,6 +16,28 @@ export default function Applications() {
   const navigate = useNavigate();
   const applications = useMyApplications();
   const list = applications.data?.[tab] ?? [];
+
+  if (!features.pipeline) {
+    return (
+      <div>
+        <p className="eyebrow">Your pipeline</p>
+        <h1 className="page-title mt-1">Applications</h1>
+        <div className="card mt-6 flex flex-col items-center justify-center px-6 py-16 text-center">
+          <span className="grid h-14 w-14 place-items-center rounded-full bg-teal-wash text-teal">
+            <Send size={22} />
+          </span>
+          <h3 className="mt-4 text-[22px] font-bold text-ink">Applying opens soon</h3>
+          <p className="mt-2 max-w-md text-[15px] text-muted">
+            You can already see how well every live brief fits your work. Applying, saving briefs
+            and tracking each application's status arrive in the next update.
+          </p>
+          <button onClick={() => navigate("/jobs")} className="btn-teal mt-6">
+            Find matched briefs
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>

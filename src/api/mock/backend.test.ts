@@ -134,8 +134,80 @@ describe("mock backend", () => {
   });
 });
 
+describe("mock roles and matching", () => {
+  const png = () =>
+    new File([new Uint8Array([137, 80, 78, 71])], "work.png", { type: "image/png" });
+  const input = {
+    title: "Packaging lead",
+    employmentType: "full_time" as const,
+    location: "Bangkok",
+    salaryMin: 50000,
+    salaryMax: 70000,
+    fields: ["Packaging", "Branding"],
+  };
+
+  it("validates roles like the real API", async () => {
+    await expect(mockApi.createRole({ ...input, title: " " })).rejects.toMatchObject({
+      code: "invalid_title",
+    });
+    await expect(mockApi.createRole({ ...input, fields: [] })).rejects.toMatchObject({
+      code: "invalid_fields",
+    });
+    await expect(
+      mockApi.createRole({ ...input, salaryMin: 9, salaryMax: 1 }),
+    ).rejects.toMatchObject({
+      code: "invalid_salary",
+    });
+    const me = await mockApi.getMe();
+    resetMockStore({ ...me, companies: [] });
+    await expect(mockApi.createRole(input)).rejects.toMatchObject({
+      status: 403,
+      code: "no_company",
+    });
+  });
+
+  it("posts a live role that shows up first everywhere", async () => {
+    const role = await mockApi.createRole(input);
+    expect(role).toMatchObject({
+      live: true,
+      salary: "฿50,000 – 70,000 / month",
+      fields: ["Branding", "Packaging"],
+    });
+    expect((await mockApi.getMyRoles())[0].id).toBe(role.id);
+    expect((await mockApi.getJobs({ filter: "all" })).some((j) => j.id === role.id)).toBe(true);
+    expect((await mockApi.getDashboard(role.id)).candidates.length).toBeGreaterThan(0);
+  });
+
+  it("closing a role hides it and stops matching", async () => {
+    const role = await mockApi.createRole(input);
+    const closed = await mockApi.closeRole(role.id);
+    expect(closed).toMatchObject({ live: false, status: "closed", screened: 0 });
+    expect((await mockApi.getJobs({ filter: "all" })).some((j) => j.id === role.id)).toBe(false);
+    expect((await mockApi.getDashboard(role.id)).candidates).toEqual([]);
+    const mine = await mockApi.getMyRoles();
+    expect(mine[mine.length - 1].id).toBe(role.id); // closed roles last
+  });
+
+  it("matches jobs against the user's own published work", async () => {
+    expect((await mockApi.getJobs({ filter: "all" })).every((j) => j.match === null)).toBe(true);
+
+    const draft = await mockApi.createProject({ title: "Chips", fields: ["UI/UX", "Motion"] });
+    await mockApi.addProjectMedia(draft.id, await mockApi.uploadProjectImage(draft.id, png()));
+    await mockApi.publishProject(draft.id);
+
+    const jobs = await mockApi.getJobs({ filter: "all" });
+    expect(jobs[0]).toMatchObject({
+      title: "Product designer",
+      match: { score: 99, tier: "strong" },
+    });
+    expect(jobs[0].match!.explanation).toMatch(/^Your UI\/UX and Motion work fits this brief/);
+    expect((await mockApi.getMatchedForYou())[0].title).toBe("Product designer");
+  });
+});
+
 describe("mock portfolio", () => {
-  const png = (name = "work.png") => new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+  const png = (name = "work.png") =>
+    new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
 
   it("starts empty, like a fresh account", async () => {
     const portfolio = await mockApi.getMyPortfolio();
@@ -145,17 +217,26 @@ describe("mock portfolio", () => {
   });
 
   it("validates new projects like the real API", async () => {
-    await expect(mockApi.createProject({ title: " ", fields: ["Branding"] })).rejects.toMatchObject({
-      code: "invalid_title",
-    });
-    await expect(mockApi.createProject({ title: "X", fields: [] })).rejects.toMatchObject({ code: "invalid_fields" });
-    await expect(mockApi.createProject({ title: "X", fields: ["Knitting"] })).rejects.toMatchObject({
+    await expect(mockApi.createProject({ title: " ", fields: ["Branding"] })).rejects.toMatchObject(
+      {
+        code: "invalid_title",
+      },
+    );
+    await expect(mockApi.createProject({ title: "X", fields: [] })).rejects.toMatchObject({
       code: "invalid_fields",
     });
+    await expect(mockApi.createProject({ title: "X", fields: ["Knitting"] })).rejects.toMatchObject(
+      {
+        code: "invalid_fields",
+      },
+    );
   });
 
   it("creates, uploads, publishes and shows the project at the top of Discover", async () => {
-    const draft = await mockApi.createProject({ title: "Mango Chili", fields: ["Packaging", "Branding"] });
+    const draft = await mockApi.createProject({
+      title: "Mango Chili",
+      fields: ["Packaging", "Branding"],
+    });
     expect(draft.fields).toEqual(["Branding", "Packaging"]); // taxonomy order
     await expect(mockApi.publishProject(draft.id)).rejects.toMatchObject({ code: "needs_image" });
 
@@ -168,7 +249,11 @@ describe("mock portfolio", () => {
     expect(published.status).toBe("published");
 
     const feed = await mockApi.getFeed({});
-    expect(feed[0]).toMatchObject({ id: draft.id, title: "Mango Chili", designer: { name: "Demo User" } });
+    expect(feed[0]).toMatchObject({
+      id: draft.id,
+      title: "Mango Chili",
+      designer: { name: "Demo User" },
+    });
     const portfolio = await mockApi.getMyPortfolio();
     expect(portfolio.breakdown).toEqual([
       { field: "Branding", pct: 50 },
@@ -180,9 +265,15 @@ describe("mock portfolio", () => {
   it("rejects bad uploads and unknown paths", async () => {
     const draft = await mockApi.createProject({ title: "X", fields: ["Branding"] });
     const gif = new File([new Uint8Array([1])], "anim.gif", { type: "image/gif" });
-    await expect(mockApi.uploadProjectImage(draft.id, gif)).rejects.toMatchObject({ code: "invalid_image" });
+    await expect(mockApi.uploadProjectImage(draft.id, gif)).rejects.toMatchObject({
+      code: "invalid_image",
+    });
     await expect(
-      mockApi.addProjectMedia(draft.id, { path: `demo-user/${draft.id}/never-uploaded.png`, width: 1, height: 1 }),
+      mockApi.addProjectMedia(draft.id, {
+        path: `demo-user/${draft.id}/never-uploaded.png`,
+        width: 1,
+        height: 1,
+      }),
     ).rejects.toMatchObject({ code: "invalid_path" });
   });
 

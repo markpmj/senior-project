@@ -1,29 +1,22 @@
 // FolioApi over HTTP — maps each operation to its n8n webhook endpoint
-// (docs/ARCHITECTURE.md §10, docs/phase-1-setup.md, docs/phase-2-setup.md).
+// (docs/ARCHITECTURE.md §10, docs/phase-1-setup.md … phase-3-setup.md).
 // With VITE_API_MODE=http only the operations listed in LIVE_OPERATIONS
 // (src/api/index.ts) use it; the rest stay mocked until their phase.
 
 import { DEFAULT_COVER } from "../lib/covers.ts";
-import type { ApiClient, Query } from "./apiClient.ts";
+import type { ApiClient } from "./apiClient.ts";
 import type {
+  Candidate,
+  Dashboard,
+  Designer,
   DesignerSummary,
   FolioApi,
-  JobFilter,
   MyPortfolio,
   MyProject,
   Project,
   StyleSlice,
   UploadedImage,
 } from "./types.ts";
-
-const JOB_FILTER_QUERY: Record<JobFilter, Query> = {
-  all: {},
-  full_time: { type: "full_time" },
-  freelance: { type: "freelance" },
-  remote: { remote: true },
-};
-
-const id = (value: string) => encodeURIComponent(value);
 
 // ── Wire shapes (what n8n returns) ─────────────────────────────────────────
 
@@ -68,6 +61,25 @@ interface WirePortfolio {
   totals: MyPortfolio["totals"];
 }
 
+/** A candidate's designer: project covers come as storage paths. */
+interface WireDesigner extends Omit<Designer, "projects"> {
+  projects: {
+    id: string;
+    title: string;
+    fields: string[];
+    coverPath: string | null;
+    coverStyle: string | null;
+  }[];
+}
+
+interface WireCandidate extends Omit<Candidate, "designer"> {
+  designer: WireDesigner;
+}
+
+interface WireDashboard extends Omit<Dashboard, "candidates"> {
+  candidates: WireCandidate[];
+}
+
 /** Direct access to Supabase Storage for the signed-in user's files. */
 export interface MediaStorage {
   publicUrl(path: string): string;
@@ -90,6 +102,20 @@ export function createHttpApi(client: ApiClient, storage: MediaStorage): FolioAp
     description: p.description,
     tools: p.tools,
     linkUrl: p.linkUrl,
+  });
+
+  const toCandidate = (c: WireCandidate): Candidate => ({
+    ...c,
+    designer: {
+      ...c.designer,
+      projects: c.designer.projects.map((p) => ({
+        id: p.id,
+        title: p.title,
+        fields: p.fields,
+        cover: p.coverStyle ?? DEFAULT_COVER,
+        coverImage: p.coverPath ? storage.publicUrl(p.coverPath) : null,
+      })),
+    },
   });
 
   const toMyProject = (p: WireMyProject): MyProject => ({
@@ -126,7 +152,8 @@ export function createHttpApi(client: ApiClient, storage: MediaStorage): FolioAp
       const data = await client.get<WirePortfolio>("/me/projects");
       return { ...data, projects: data.projects.map(toMyProject) };
     },
-    createProject: async (input) => toMyProject(await client.post<WireMyProject>("/projects", input)),
+    createProject: async (input) =>
+      toMyProject(await client.post<WireMyProject>("/projects", input)),
     uploadProjectImage: (projectId, file) => storage.upload(projectId, file),
     // n8n webhooks can't take ids in the path (a `:id` path gets the webhook's
     // internal UUID put in front of it), so the project id goes in the body.
@@ -144,17 +171,33 @@ export function createHttpApi(client: ApiClient, storage: MediaStorage): FolioAp
       }
     },
 
-    // Later phases (still mocked in http mode — see LIVE_OPERATIONS)
-    getJobs: ({ filter }) => client.get("/jobs", JOB_FILTER_QUERY[filter]),
+    // Phase 3 — roles and matching (role ids go in the query or body)
+    getJobs: ({ filter }) => client.get("/jobs", { filter }),
     getMatchedForYou: () => client.get("/jobs", { sort: "match", limit: 3 }),
-    getMyApplications: () => client.get("/me/applications"),
-    applyToRole: (roleId) => client.post(`/roles/${id(roleId)}/apply`),
-    setRoleSaved: (roleId, saved) =>
-      saved ? client.put(`/roles/${id(roleId)}/save`) : client.delete(`/roles/${id(roleId)}/save`),
     getMyRoles: () => client.get("/roles/mine"),
-    getDashboard: (roleId) => client.get("/dashboard", { roleId }),
-    searchTalent: ({ roleId, field, openOnly, minScore, q }) =>
-      client.get("/talent", { roleId, field, openOnly, minScore, q }),
+    createRole: (input) => client.post("/roles", input),
+    closeRole: (roleId) => client.post("/roles/close", { roleId }),
+    getDashboard: async (roleId) => {
+      const data = await client.get<WireDashboard>("/dashboard", { roleId });
+      return { ...data, candidates: data.candidates.map(toCandidate) };
+    },
+    searchTalent: async ({ roleId, field, openOnly, minScore, q }) => {
+      const list = await client.get<WireCandidate[]>("/talent", {
+        roleId,
+        field,
+        openOnly: openOnly || undefined,
+        minScore,
+        q: q?.trim(),
+      });
+      return list.map(toCandidate);
+    },
+
+    // Phase 4 — pipeline (still mocked in http mode — see LIVE_OPERATIONS).
+    // Paths follow docs/ARCHITECTURE.md §10.2: fixed paths, ids in the body.
+    getMyApplications: () => client.get("/me/applications"),
+    applyToRole: (roleId) => client.post("/roles/apply", { roleId }),
+    setRoleSaved: (roleId, saved) =>
+      client.post(saved ? "/roles/save" : "/roles/unsave", { roleId }),
     getShortlists: ({ roleId }) => client.get("/shortlists", { roleId }),
     addShortlist: (body) => client.post("/shortlists", body),
   };

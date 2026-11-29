@@ -5,6 +5,7 @@ import MatchBadge from "./MatchBadge.jsx";
 import Cover from "./Cover.jsx";
 import { useRole } from "../context/RoleContext.jsx";
 import { useAddShortlist } from "../api/hooks.ts";
+import { features } from "../api/index.ts";
 
 // A candidate (designer) card in the recruiter dashboard / search grid.
 // Fit is shown as a plain-language match label — no numeric score.
@@ -32,6 +33,8 @@ export default function CandidateCard({ candidate, roleId, onOpen, activeField }
             <Cover
               key={p.id}
               gradient={p.cover}
+              image={p.coverImage}
+              alt={p.title}
               className="h-full flex-1 border-r border-white/40 last:border-0"
             />
           ))}
@@ -56,7 +59,10 @@ export default function CandidateCard({ candidate, roleId, onOpen, activeField }
         </div>
 
         <p className="mt-2 flex items-center gap-1 text-sm text-muted">
-          <MapPin size={13} /> {designer.location} · From ฿{designer.rate.toLocaleString()} / day
+          <MapPin size={13} />{" "}
+          {[designer.location, designer.rate > 0 && `From ฿${designer.rate.toLocaleString()} / day`]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
 
         <p className="mt-3 text-sm leading-relaxed text-body">{explanation}</p>
@@ -73,14 +79,18 @@ export default function CandidateCard({ candidate, roleId, onOpen, activeField }
               Open to work
             </span>
           )}
-          <button
-            onClick={shortlist}
-            disabled={shortlisted || addShortlist.isPending}
-            className="btn-outline py-2 disabled:opacity-70"
-          >
-            {shortlisted ? <Check size={15} /> : <Plus size={15} />}
-            {shortlisted ? "Shortlisted" : "Shortlist"}
-          </button>
+          {features.pipeline ? (
+            <button
+              onClick={shortlist}
+              disabled={shortlisted || addShortlist.isPending}
+              className="btn-outline ml-auto py-2 disabled:opacity-70"
+            >
+              {shortlisted ? <Check size={15} /> : <Plus size={15} />}
+              {shortlisted ? "Shortlisted" : "Shortlist"}
+            </button>
+          ) : (
+            <span className="ml-auto text-xs font-medium text-muted">Shortlists coming soon</span>
+          )}
         </div>
       </div>
     </div>

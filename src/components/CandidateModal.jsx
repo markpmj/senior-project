@@ -7,6 +7,7 @@ import StyleBreakdown from "./StyleBreakdown.jsx";
 import MatchBadge from "./MatchBadge.jsx";
 import { useRole } from "../context/RoleContext.jsx";
 import { useAddShortlist } from "../api/hooks.ts";
+import { features } from "../api/index.ts";
 
 // Candidate detail modal (opens from a recruiter candidate card or shortlist row).
 // Pass the *current* candidate from query data so the Shortlist state stays live.
@@ -30,7 +31,12 @@ export default function CandidateModal({ candidate, roleId, onClose }) {
 
   return (
     <Modal open onClose={onClose} maxWidth="max-w-3xl" label={designer.name}>
-      <Cover gradient={hero?.cover} className="h-44 w-full rounded-t-[20px]" />
+      <Cover
+        gradient={hero?.cover}
+        image={hero?.coverImage}
+        alt={hero?.title}
+        className="h-44 w-full rounded-t-[20px]"
+      />
       <div className="px-8 pb-8">
         <div className="-mt-10 flex items-end justify-between">
           <Avatar
@@ -54,12 +60,14 @@ export default function CandidateModal({ candidate, roleId, onClose }) {
 
         <p className="mt-4 text-[15px] text-body">{explanation}</p>
 
-        <div className="mt-5 rounded-card border border-teal/15 bg-teal-wash/60 p-5">
-          <p className="flex items-center gap-2 text-sm font-semibold text-teal">
-            <Sparkles size={15} /> AI portfolio summary
-          </p>
-          <p className="mt-2 text-[15px] leading-relaxed text-body">{designer.aiSummary}</p>
-        </div>
+        {designer.aiSummary && (
+          <div className="mt-5 rounded-card border border-teal/15 bg-teal-wash/60 p-5">
+            <p className="flex items-center gap-2 text-sm font-semibold text-teal">
+              <Sparkles size={15} /> AI portfolio summary
+            </p>
+            <p className="mt-2 text-[15px] leading-relaxed text-body">{designer.aiSummary}</p>
+          </div>
+        )}
 
         <div className="mt-6 grid gap-8 md:grid-cols-2">
           <div>
@@ -69,17 +77,21 @@ export default function CandidateModal({ candidate, roleId, onClose }) {
                 <FieldTag key={f} field={f} />
               ))}
             </div>
-            <p className="thai mt-3 text-sm leading-relaxed text-muted">{designer.bio}</p>
+            {designer.bio && (
+              <p className="thai mt-3 text-sm leading-relaxed text-muted">{designer.bio}</p>
+            )}
             <div className="mt-4 flex gap-10">
               <div>
                 <p className="eyebrow">Rate</p>
                 <p className="mt-1 text-[15px] text-ink">
-                  From ฿{designer.rate.toLocaleString()} / day
+                  {designer.rate > 0
+                    ? `From ฿${designer.rate.toLocaleString()} / day`
+                    : "Not stated"}
                 </p>
               </div>
               <div>
                 <p className="eyebrow">Languages</p>
-                <p className="mt-1 text-[15px] text-ink">{designer.languages}</p>
+                <p className="mt-1 text-[15px] text-ink">{designer.languages || "Not stated"}</p>
               </div>
             </div>
           </div>
@@ -95,7 +107,12 @@ export default function CandidateModal({ candidate, roleId, onClose }) {
         <div className="mt-2 grid grid-cols-3 gap-3">
           {samples.slice(0, 3).map((p) => (
             <div key={p.id} className="overflow-hidden rounded-card border border-line bg-white">
-              <Cover gradient={p.cover} className="h-24 w-full" />
+              <Cover
+                gradient={p.cover}
+                image={p.coverImage}
+                alt={p.title}
+                className="h-24 w-full"
+              />
               <p className="truncate px-3 py-2 text-xs font-medium text-ink">{p.title}</p>
             </div>
           ))}
@@ -110,11 +127,16 @@ export default function CandidateModal({ candidate, roleId, onClose }) {
           </button>
           <button
             onClick={shortlist}
-            disabled={shortlisted || addShortlist.isPending}
+            disabled={!features.pipeline || shortlisted || addShortlist.isPending}
+            title={features.pipeline ? undefined : "Shortlists are coming soon"}
             className="btn-teal disabled:opacity-70"
           >
             {shortlisted ? <Check size={16} /> : <Bookmark size={16} />}
-            {shortlisted ? "Shortlisted" : "Shortlist"}
+            {!features.pipeline
+              ? "Shortlists coming soon"
+              : shortlisted
+                ? "Shortlisted"
+                : "Shortlist"}
           </button>
         </div>
       </div>

@@ -861,7 +861,7 @@ docs/
 | **0. Foundations** ✅ | Clean base | Install Git + Node; init repo; ESLint/Prettier; TypeScript setup; fix modal bug and seed inconsistencies; add `apiClient` + hooks over a mock backend that reads `seed.js` |
 | **1. Platform + accounts** | Real login | Supabase project + schema; n8n instance; `SUB · auth.verify`, `SUB · errors.respond`; `GET /me`, onboarding endpoints; route guards |
 | **2. Portfolio** | Persistent work | Projects + images (direct uploads with storage policies) + style breakdown + public feed + demo accounts; My Portfolio, Profile, Discover via n8n — see [phase-2-setup.md](phase-2-setup.md) |
-| **3. Roles & matching** | Core value | Roles endpoints; `matching.*` SQL functions; Find Jobs, Dashboard, Search Talent, My Roles |
+| **3. Roles & matching** | Core value | Roles endpoints; `matching.*` SQL functions; Find Jobs, Dashboard, Search Talent, My Roles; demo roles — see [phase-3-setup.md](phase-3-setup.md) |
 | **4. Pipeline** | Hiring loop | Applications, events, saved roles, shortlists |
 | **5. AI** | "Folio does the matching" | `SUB · ai.callClaude`, suggest-fields, summarize job, `ai_runs` |
 | **6. Social** | Engagement | Appreciations, views, follows, notifications |
