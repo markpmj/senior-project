@@ -6,28 +6,23 @@ import Cover from "./Cover.jsx";
 import StyleBreakdown from "./StyleBreakdown.jsx";
 import MatchBadge from "./MatchBadge.jsx";
 import { useRole } from "../context/RoleContext.jsx";
-import { useAddShortlist } from "../api/hooks.ts";
+import { useShortlistToggle } from "./useShortlistToggle.js";
 import { features } from "../api/index.ts";
 
 // Candidate detail modal (opens from a recruiter candidate card or shortlist row).
 // Pass the *current* candidate from query data so the Shortlist state stays live.
 export default function CandidateModal({ candidate, roleId, onClose }) {
   const { showToast } = useRole();
-  const addShortlist = useAddShortlist();
+  const shortlistToggle = useShortlistToggle(
+    roleId,
+    candidate?.designer ?? {},
+    candidate?.shortlisted,
+  );
   if (!candidate) return null;
 
   const { designer, score, explanation, shortlisted } = candidate;
   const samples = designer.projects;
   const hero = samples[0];
-
-  const shortlist = () =>
-    addShortlist.mutate(
-      { roleId, designerId: designer.id },
-      {
-        onSuccess: () => showToast(`${designer.name} shortlisted`),
-        onError: (e) => showToast(e.message),
-      },
-    );
 
   return (
     <Modal open onClose={onClose} maxWidth="max-w-3xl" label={designer.name}>
@@ -126,9 +121,16 @@ export default function CandidateModal({ candidate, roleId, onClose }) {
             <MessageSquare size={16} /> Message
           </button>
           <button
-            onClick={shortlist}
-            disabled={!features.pipeline || shortlisted || addShortlist.isPending}
-            title={features.pipeline ? undefined : "Shortlists are coming soon"}
+            onClick={shortlistToggle.toggle}
+            disabled={!features.pipeline || shortlistToggle.pending}
+            aria-pressed={shortlisted}
+            title={
+              !features.pipeline
+                ? "Shortlists are coming soon"
+                : shortlisted
+                  ? "Remove from shortlist"
+                  : undefined
+            }
             className="btn-teal disabled:opacity-70"
           >
             {shortlisted ? <Check size={16} /> : <Bookmark size={16} />}

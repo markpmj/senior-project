@@ -134,6 +134,75 @@ describe("mock backend", () => {
   });
 });
 
+describe("mock pipeline", () => {
+  it("applies with a note, withdraws and applies again, keeping the timeline", async () => {
+    await expect(mockApi.applyToRole("brand-designer", "x".repeat(501))).rejects.toMatchObject({
+      code: "too_long",
+    });
+    const job = await mockApi.applyToRole("brand-designer", "  Hello  ");
+    expect(job).toMatchObject({
+      applied: true,
+      application: { status: "applied", coverNote: "Hello" },
+    });
+
+    const withdrawn = await mockApi.withdrawApplication("brand-designer");
+    expect(withdrawn).toMatchObject({ applied: false, application: { status: "withdrawn" } });
+
+    const again = await mockApi.applyToRole("brand-designer");
+    expect(again.application!.events.map((e) => e.to)).toEqual(["applied", "withdrawn", "applied"]);
+  });
+
+  it("can't apply to or save a closed role", async () => {
+    await mockApi.closeRole("motion-designer");
+    await expect(mockApi.applyToRole("motion-designer")).rejects.toMatchObject({ status: 404 });
+    await expect(mockApi.setRoleSaved("motion-designer", true)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it("lets the recruiter move applicants along, and the designer sees it", async () => {
+    const seeded = await mockApi.getApplicants("packaging-designer");
+    expect(seeded.map((a) => a.designer.id)).toEqual(["nat", "arunee"]); // best match first
+
+    await mockApi.applyToRole("packaging-designer", "Pick me");
+    const mine = (await mockApi.getApplicants("packaging-designer")).find(
+      (a) => a.designer.id === "demo-user",
+    )!;
+    await expect(mockApi.setApplicationStatus(mine.id, "applied" as never)).rejects.toMatchObject({
+      code: "invalid_status",
+    });
+    await mockApi.setApplicationStatus(mine.id, "interview");
+
+    const job = (await mockApi.getMyApplications()).applied[0];
+    expect(job.application).toMatchObject({ status: "interview" });
+    expect(job.application!.events.map((e) => e.to)).toEqual(["applied", "interview"]);
+
+    await mockApi.setApplicationStatus(mine.id, "hired");
+    await expect(mockApi.withdrawApplication("packaging-designer")).rejects.toMatchObject({
+      code: "cannot_withdraw",
+    });
+  });
+
+  it("counts applicants and shortlists; shortlists can be removed", async () => {
+    const before = (await mockApi.getMyRoles()).find((r) => r.id === "packaging-designer")!;
+    expect(before).toMatchObject({ applicants: 2, shortlisted: 1 });
+
+    await mockApi.addShortlist({
+      roleId: "packaging-designer",
+      designerId: "arunee",
+      note: "Strong zines",
+    });
+    const entries = await mockApi.getShortlists({ roleId: "packaging-designer" });
+    expect(entries[0]).toMatchObject({ designer: { id: "arunee" }, note: "Strong zines" });
+
+    await mockApi.removeShortlist({ roleId: "packaging-designer", designerId: "arunee" });
+    expect((await mockApi.getDashboard("packaging-designer")).stats).toMatchObject({
+      shortlisted: 1,
+      applicants: 2,
+    });
+  });
+});
+
 describe("mock roles and matching", () => {
   const png = () =>
     new File([new Uint8Array([137, 80, 78, 71])], "work.png", { type: "image/png" });

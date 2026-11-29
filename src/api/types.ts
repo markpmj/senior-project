@@ -202,6 +202,32 @@ export interface MyRole extends Role {
   /** Portfolios scoring ≥ 70 ("cleared screening"). */
   screened: number;
   shortlisted: number;
+  /** Applications that haven't been withdrawn (Phase 4). */
+  applicants?: number;
+}
+
+// ── Pipeline (Phase 4 — docs/phase-4-setup.md Part C) ─────────────────────
+
+export type ApplicationStatus =
+  "applied" | "viewed" | "interview" | "offer" | "hired" | "rejected" | "withdrawn";
+
+/** The statuses a recruiter can set. */
+export type RecruiterStatus = "viewed" | "interview" | "offer" | "hired" | "rejected";
+
+export interface ApplicationEvent {
+  from: ApplicationStatus | null;
+  to: ApplicationStatus;
+  at: string;
+}
+
+export interface Application {
+  id: string;
+  status: ApplicationStatus;
+  coverNote: string | null;
+  appliedAt: string;
+  updatedAt?: string;
+  /** Every status change, oldest first — the designer's timeline. */
+  events: ApplicationEvent[];
 }
 
 export interface CreateRoleInput {
@@ -227,8 +253,11 @@ export interface Match {
 
 /** A role as seen by the signed-in designer. */
 export interface Job extends Role {
+  /** Applied and not withdrawn. */
   applied: boolean;
   saved: boolean;
+  /** The designer's application to this role, withdrawn ones included. */
+  application?: Application | null;
   /** null until the designer has portfolio work to match on. */
   match: Match | null;
 }
@@ -246,6 +275,13 @@ export interface Candidate {
   tier?: MatchTier;
   explanation: string;
   shortlisted: boolean;
+  /** Has applied to the role (Phase 4). */
+  applied?: boolean;
+}
+
+/** An application as the recruiter sees it. */
+export interface Applicant extends Application, Omit<Candidate, "applied"> {
+  roleId: string;
 }
 
 export interface Dashboard {
@@ -255,6 +291,7 @@ export interface Dashboard {
     strongMatches: number;
     shortlisted: number;
     autoScreened: number;
+    applicants?: number;
   };
   funnel: {
     sourced: number;
@@ -278,6 +315,8 @@ export interface ShortlistEntry {
   score: number;
   explanation: string;
   suggested: boolean;
+  note?: string | null;
+  addedAt?: string;
 }
 
 /** Every operation the UI needs from the backend. */
@@ -300,15 +339,23 @@ export interface FolioApi {
   deleteProject(projectId: string): Promise<void>;
   getJobs(params: { filter: JobFilter }): Promise<Job[]>;
   getMatchedForYou(): Promise<Job[]>;
-  getMyApplications(): Promise<Applications>;
-  applyToRole(roleId: string): Promise<void>;
-  setRoleSaved(roleId: string, saved: boolean): Promise<void>;
   getMyRoles(): Promise<MyRole[]>;
   /** Posts a live role; it is scored against every designer straight away. */
   createRole(input: CreateRoleInput): Promise<MyRole>;
   closeRole(roleId: string): Promise<MyRole>;
   getDashboard(roleId: string): Promise<Dashboard>;
   searchTalent(query: TalentQuery): Promise<Candidate[]>;
+
+  // Phase 4 — designer
+  getMyApplications(): Promise<Applications>;
+  /** Returns the job with its new application. Applying after withdrawing reopens it. */
+  applyToRole(roleId: string, note?: string): Promise<Job>;
+  withdrawApplication(roleId: string): Promise<Job>;
+  setRoleSaved(roleId: string, saved: boolean): Promise<Job>;
+  // Phase 4 — recruiter
+  getApplicants(roleId: string): Promise<Applicant[]>;
+  setApplicationStatus(applicationId: string, status: RecruiterStatus): Promise<Applicant>;
   getShortlists(params: { roleId?: string | null }): Promise<ShortlistEntry[]>;
-  addShortlist(params: { roleId: string; designerId: string }): Promise<void>;
+  addShortlist(params: { roleId: string; designerId: string; note?: string }): Promise<void>;
+  removeShortlist(params: { roleId: string; designerId: string }): Promise<void>;
 }

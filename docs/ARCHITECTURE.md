@@ -721,7 +721,7 @@ and in the query string for reads (`?id=…`). Writes use `POST` with a verb pat
 | `GET /designers/one?id=` | `api.get_designer` | CandidateModal, public profile |
 | **Designer hiring** | | |
 | `GET /jobs?type=&remote=` | `api.jobs_for_me` | Find Jobs, "Matched for you" |
-| `POST /roles/apply` | `api.apply_to_role` | JobCard |
+| `POST /roles/apply` · `POST /roles/withdraw` | `api.apply_to_role` · `api.withdraw_application` | JobCard, Applications |
 | `POST /roles/save` · `POST /roles/unsave` | `api.save_role` / `api.unsave_role` | JobCard |
 | `GET /me/applications` → `{ applied, saved }` | `api.my_applications` | Applications |
 | **Recruiter** | | |
@@ -731,7 +731,8 @@ and in the query string for reads (`?id=…`). Writes use `POST` with a verb pat
 | `POST /roles` · `POST /roles/update` | `api.create_role` · `api.update_role` | PostRoleModal |
 | `GET /shortlists?roleId=` | `api.shortlists` | Shortlists |
 | `POST /shortlists` · `POST /shortlists/remove` | `api.add_shortlist` / `api.remove_shortlist` | CandidateCard, CandidateModal |
-| `POST /applications/status` | `api.set_application_status` | recruiter pipeline |
+| `GET /applicants?roleId=` | `api.applicants` | Applicants |
+| `POST /applications/status` | `api.set_application_status` | Applicants |
 
 ---
 
@@ -862,7 +863,7 @@ docs/
 | **1. Platform + accounts** | Real login | Supabase project + schema; n8n instance; `SUB · auth.verify`, `SUB · errors.respond`; `GET /me`, onboarding endpoints; route guards |
 | **2. Portfolio** | Persistent work | Projects + images (direct uploads with storage policies) + style breakdown + public feed + demo accounts; My Portfolio, Profile, Discover via n8n — see [phase-2-setup.md](phase-2-setup.md) |
 | **3. Roles & matching** | Core value | Roles endpoints; `matching.*` SQL functions; Find Jobs, Dashboard, Search Talent, My Roles; demo roles — see [phase-3-setup.md](phase-3-setup.md) |
-| **4. Pipeline** | Hiring loop | Applications, events, saved roles, shortlists |
+| **4. Pipeline** | Hiring loop | Applications (optional note, withdraw, status timeline), saved roles, private shortlists, recruiter Applicants page — see [phase-4-setup.md](phase-4-setup.md) |
 | **5. AI** | "Folio does the matching" | `SUB · ai.callClaude`, suggest-fields, summarize job, `ai_runs` |
 | **6. Social** | Engagement | Appreciations, views, follows, notifications |
 | **7. Hardening** | Launch-ready | PDPA flows, rate limits, i18n, responsive sidebar, E2E tests, production deploy |
@@ -882,7 +883,7 @@ docs/
 | D2 | TypeScript migration | Now (Phase 0) · later · never | Now, gradually |
 | D3 | Are portfolios visible without logging in? | Public · logged-in only | Public (shareable links help designers) |
 | D4 | Do unconfirmed AI tags count toward matching? | Yes · only after confirmation | Only after confirmation |
-| D5 | Are designers told when shortlisted? | Yes · no · only when contacted | Only when contacted |
+| ~~D5~~ | Are designers told when shortlisted? | **Decided (Phase 4): no** — shortlists are private to the company; designers follow their application status instead | — |
 | D6 | Embeddings provider for matching v2 | Voyage AI · OpenAI · open-source model | Defer until v1 is live |
 | D7 | Can one account be both designer and recruiter? | Yes (as prototype) · separate accounts | Yes — keep the view switch |
 | D8 | Front-end hosting | Vercel · Netlify · Cloudflare Pages | Any with PR previews |

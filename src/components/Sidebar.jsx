@@ -9,6 +9,7 @@ import {
   Search,
   Bookmark,
   FolderKanban,
+  Inbox,
   ArrowLeftRight,
   LogOut,
 } from "lucide-react";
@@ -29,6 +30,7 @@ const DESIGNER_NAV = [
 const RECRUITER_NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/talent", label: "Search Talent", icon: Search },
+  { to: "/applicants", label: "Applicants", icon: Inbox },
   { to: "/shortlists", label: "Shortlists", icon: Bookmark },
   { to: "/roles", label: "My Roles", icon: FolderKanban },
 ];

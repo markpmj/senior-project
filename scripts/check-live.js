@@ -55,6 +55,7 @@ async function step(name, fn) {
 
 let portfolioLive = false;
 let rolesLive = false;
+let pipelineLive = false;
 // 1×1 transparent PNG used to test uploads.
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -170,6 +171,41 @@ if (!failed) {
         const res = await request(`${api}${path}`, { method, body: method === "POST" ? {} : undefined });
         if (res.status === 404) {
           throw new Error("HTTP 404 — webhook missing: re-import n8n/workflows/folio-api-roles.json (docs/phase-3-setup.md)");
+        }
+        if (res.status !== 401) throw new Error(`expected 401, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
+        record("ok", `${method} ${path} without token → 401`);
+      });
+    }
+  }
+
+  // Phase 4 — pipeline workflow (warning, not failure, until it's set up)
+  await step("GET /me/applications signed out", async () => {
+    const res = await request(`${api}/me/applications`);
+    if (res.status === 404) {
+      record("warn", "Pipeline API not live yet", "GET /me/applications → 404: import and publish the Phase 4 workflow (docs/phase-4-setup.md)");
+      return;
+    }
+    if (res.status !== 401) throw new Error(`expected 401, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
+    pipelineLive = true;
+    record("ok", "GET /me/applications without token → 401");
+  });
+  if (pipelineLive) {
+    const routes = [
+      ["POST", "/roles/apply"],
+      ["POST", "/roles/withdraw"],
+      ["POST", "/roles/save"],
+      ["POST", "/roles/unsave"],
+      ["GET", "/applicants"],
+      ["POST", "/applications/status"],
+      ["GET", "/shortlists"],
+      ["POST", "/shortlists"],
+      ["POST", "/shortlists/remove"],
+    ];
+    for (const [method, path] of routes) {
+      await step(`${method} ${path} without token → 401`, async () => {
+        const res = await request(`${api}${path}`, { method, body: method === "POST" ? {} : undefined });
+        if (res.status === 404) {
+          throw new Error("HTTP 404 — webhook missing: re-import n8n/workflows/folio-api-pipeline.json (docs/phase-4-setup.md)");
         }
         if (res.status !== 401) throw new Error(`expected 401, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
         record("ok", `${method} ${path} without token → 401`);
@@ -293,6 +329,7 @@ if (!failed) {
 
         if (portfolioLive) await portfolioFlow({ auth, token, userId });
         if (rolesLive) await rolesFlow({ auth });
+        if (pipelineLive) await pipelineFlow({ auth });
       }
     }
   }
@@ -330,6 +367,49 @@ async function rolesFlow({ auth }) {
     const res = await request(`${api}/dashboard?roleId=00000000-0000-0000-0000-000000000000`, { headers: auth });
     if (res.status !== 404) throw new Error(`expected 404, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
     record("ok", "GET /dashboard for an unknown role → 404", "other companies' roles stay hidden");
+  });
+}
+
+// ── Phase 4: read-only checks plus validation paths (creates nothing) ────────
+async function pipelineFlow({ auth }) {
+  console.log("\nPipeline (test account — read-only)");
+
+  await step("GET /me/applications", async () => {
+    const res = await request(`${api}/me/applications`, { headers: auth });
+    const data = res.json?.data;
+    if (res.status !== 200 || !Array.isArray(data?.applied) || !Array.isArray(data?.saved)) {
+      throw new Error(`HTTP ${res.status} ${res.text.slice(0, 160)}`);
+    }
+    record("ok", "GET /me/applications", `${data.applied.length} applied, ${data.saved.length} saved`);
+  });
+
+  await step("GET /shortlists", async () => {
+    const res = await request(`${api}/shortlists`, { headers: auth });
+    if (res.status !== 200 || !Array.isArray(res.json?.data)) throw new Error(`HTTP ${res.status} ${res.text.slice(0, 160)}`);
+    record("ok", "GET /shortlists", `${res.json.data.length} shortlisted across the test account's roles`);
+  });
+
+  await step("POST /roles/apply to an unknown role → 404", async () => {
+    const res = await request(`${api}/roles/apply`, {
+      method: "POST",
+      headers: auth,
+      body: { roleId: "00000000-0000-0000-0000-000000000000" },
+    });
+    // 404 for a designer; 403 no_designer_profile for an account without one
+    if (res.status !== 404 && res.json?.error?.code !== "no_designer_profile") {
+      throw new Error(`expected 404, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
+    }
+    record("ok", `POST /roles/apply to an unknown role → ${res.status}`, "nothing created");
+  });
+
+  await step("POST /applications/status invalid → 404", async () => {
+    const res = await request(`${api}/applications/status`, {
+      method: "POST",
+      headers: auth,
+      body: { applicationId: "00000000-0000-0000-0000-000000000000", status: "viewed" },
+    });
+    if (res.status !== 404) throw new Error(`expected 404, got HTTP ${res.status} ${res.text.slice(0, 120)}`);
+    record("ok", "POST /applications/status invalid → 404", "other companies' applications stay hidden");
   });
 }
 

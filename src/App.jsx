@@ -14,6 +14,7 @@ import MyProfile from "./pages/designer/MyProfile.jsx";
 import Dashboard from "./pages/recruiter/Dashboard.jsx";
 import SearchTalent from "./pages/recruiter/SearchTalent.jsx";
 import Shortlists from "./pages/recruiter/Shortlists.jsx";
+import Applicants from "./pages/recruiter/Applicants.jsx";
 import MyRoles from "./pages/recruiter/MyRoles.jsx";
 
 export default function App() {
@@ -59,6 +60,7 @@ export default function App() {
         {/* Recruiter */}
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/talent" element={<SearchTalent />} />
+        <Route path="/applicants" element={<Applicants />} />
         <Route path="/shortlists" element={<Shortlists />} />
         <Route path="/roles" element={<MyRoles />} />
       </Route>

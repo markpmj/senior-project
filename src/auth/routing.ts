@@ -5,7 +5,7 @@ import type { Me, View } from "../api/types.ts";
 
 export const DESIGNER_HOME = "/discover";
 export const RECRUITER_HOME = "/dashboard";
-export const RECRUITER_PATHS = ["/dashboard", "/talent", "/shortlists", "/roles"];
+export const RECRUITER_PATHS = ["/dashboard", "/talent", "/applicants", "/shortlists", "/roles"];
 
 export function viewForPath(pathname: string): View {
   return RECRUITER_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))

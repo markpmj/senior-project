@@ -1,5 +1,5 @@
 import { useNavigate, useOutletContext } from "react-router-dom";
-import { Plus, MapPin, Briefcase, Users, Bookmark, Banknote } from "lucide-react";
+import { Plus, MapPin, Briefcase, Users, Bookmark, Banknote, Inbox } from "lucide-react";
 import Avatar from "../../components/Avatar.jsx";
 import FieldTag from "../../components/FieldTag.jsx";
 import { LoadingBlock, ErrorBlock } from "../../components/QueryStatus.jsx";
@@ -98,12 +98,16 @@ export default function MyRoles() {
               </div>
               <div className="flex gap-8 text-center">
                 <Count icon={Users} label="Screened" value={r.screened} />
+                <Count icon={Inbox} label="Applied" value={r.applicants ?? 0} />
                 <Count icon={Bookmark} label="Shortlisted" value={r.shortlisted} />
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
               {r.live ? (
                 <>
+                  <button onClick={() => withRole("/applicants", r)} className="btn-outline py-2">
+                    View applicants
+                  </button>
                   <button onClick={() => withRole("/talent", r)} className="btn-outline py-2">
                     See matched talent
                   </button>
@@ -119,9 +123,19 @@ export default function MyRoles() {
                   </button>
                 </>
               ) : (
-                <p className="text-sm text-muted">
-                  Closed — no longer shown to designers or matched.
-                </p>
+                <>
+                  <p className="text-sm text-muted">
+                    Closed — no longer shown to designers or matched.
+                  </p>
+                  {(r.applicants ?? 0) > 0 && (
+                    <button
+                      onClick={() => withRole("/applicants", r)}
+                      className="btn-outline ml-auto py-2"
+                    >
+                      View applicants
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>

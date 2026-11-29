@@ -27,6 +27,10 @@ import {
 } from "../../lib/images.ts";
 import { ApiError } from "../apiClient.ts";
 import type {
+  Applicant,
+  Application,
+  ApplicationStatus,
+  RecruiterStatus,
   Candidate,
   CreateRoleInput,
   Designer,
@@ -63,6 +67,64 @@ interface ShortlistRow {
   designerId: string;
   roleId: string;
   suggested: boolean;
+  note?: string | null;
+  addedAt?: string;
+}
+
+interface MockApplication extends Application {
+  roleId: string;
+  /** A seed designer's id, or the demo user's profile id. */
+  designerId: string;
+}
+
+const RECRUITER_STATUSES: readonly RecruiterStatus[] = [
+  "viewed",
+  "interview",
+  "offer",
+  "hired",
+  "rejected",
+];
+
+/** A few applications from the demo designers, so the Applicants page has content. */
+function seedApplications(): MockApplication[] {
+  const day = 24 * 60 * 60 * 1000;
+  const at = (daysAgo: number) => new Date(Date.now() - daysAgo * day).toISOString();
+  const app = (
+    id: string,
+    roleId: string,
+    designerId: string,
+    steps: ApplicationStatus[],
+    coverNote: string | null,
+  ): MockApplication => ({
+    id,
+    roleId,
+    designerId,
+    status: steps[steps.length - 1],
+    coverNote,
+    appliedAt: at(steps.length + 1),
+    events: steps.map((to, i) => ({
+      from: i === 0 ? null : steps[i - 1],
+      to,
+      at: at(steps.length + 1 - i),
+    })),
+  });
+  return [
+    app(
+      "mock-app-1",
+      "packaging-designer",
+      "nat",
+      ["applied", "viewed", "interview"],
+      "Packaging is all I do — happy to share process work.",
+    ),
+    app("mock-app-2", "packaging-designer", "arunee", ["applied"], null),
+    app(
+      "mock-app-3",
+      "brand-designer",
+      "pavina",
+      ["applied", "viewed"],
+      "Systems over one-off logos is exactly how I work.",
+    ),
+  ];
 }
 
 /** The demo account: both a designer profile and a company, so both views work. */
@@ -102,7 +164,8 @@ function demoMe(): Me {
 
 const store = {
   shortlist: [] as ShortlistRow[],
-  applied: new Set<string>(),
+  applications: [] as MockApplication[],
+  nextApplicationId: 1,
   saved: new Set<string>(),
   me: demoMe(),
   /** The demo user's own projects (starts empty, like a fresh account). */
@@ -117,8 +180,9 @@ const store = {
 
 /** Restore the in-memory state to the seed data (used by tests). */
 export function resetMockStore(me: Me = demoMe()) {
-  store.shortlist = seedShortlist.map((row) => ({ ...row }));
-  store.applied = new Set();
+  store.shortlist = seedShortlist.map((row) => ({ ...row, addedAt: new Date().toISOString() }));
+  store.applications = seedApplications();
+  store.nextApplicationId = 1;
   store.saved = new Set();
   store.me = me;
   for (const url of store.files.values()) revokeUrl(url);
@@ -268,13 +332,89 @@ function myMatch(role: Role): Match | null {
   };
 }
 
+function applicationOf(roleId: string, designerId: string) {
+  return store.applications.find((a) => a.roleId === roleId && a.designerId === designerId);
+}
+
+/** The public part of an application (no role / designer ids). */
+function publicApplication(a: MockApplication): Application {
+  const { roleId: _roleId, designerId: _designerId, ...rest } = clone(a);
+  return rest;
+}
+
 function toJob(r: Role): Job {
+  const app = applicationOf(r.id, store.me.profile.id);
   return {
     ...clone(r),
-    applied: store.applied.has(r.id),
+    applied: Boolean(app && app.status !== "withdrawn"),
     saved: store.saved.has(r.id),
+    application: app ? publicApplication(app) : null,
     match: myMatch(r),
   };
+}
+
+/** The demo user as a candidate, from their published mock projects. */
+function myDesigner(): Designer {
+  return {
+    ...myDesignerCard(),
+    aiSummary: "",
+    bio: store.me.designer?.bio ?? "",
+    styleBreakdown: myBreakdown(),
+    projects: store.myProjects
+      .filter((p) => p.status === "published")
+      .map((p) => ({
+        id: p.id,
+        title: p.title,
+        fields: p.fields,
+        cover: p.cover,
+        coverImage: p.coverImage,
+      })),
+  };
+}
+
+/** Seed designer or the demo user, as a candidate for a role. */
+function candidateFor(designerId: string, r: Role): Candidate {
+  if (designerId === store.me.profile.id) {
+    const designer = myDesigner();
+    const score = matchScore(designer, r);
+    return {
+      designer,
+      score,
+      tier: tierOf(score),
+      explanation: coverageNote(designer, r, "recruiter"),
+      shortlisted: isShortlisted(r.id, designerId),
+      applied: isApplied(r.id, designerId),
+    };
+  }
+  return toCandidate(requireDesigner(designerId), r);
+}
+
+function isApplied(roleId: string, designerId: string) {
+  const app = applicationOf(roleId, designerId);
+  return Boolean(app && app.status !== "withdrawn");
+}
+
+function toApplicant(a: MockApplication): Applicant {
+  const { applied: _applied, ...candidate } = candidateFor(a.designerId, requireRole(a.roleId));
+  return { ...publicApplication(a), ...candidate, roleId: a.roleId };
+}
+
+function requireDesignerProfile() {
+  if (!store.me.designer) {
+    throw new ApiError(403, "no_designer_profile", "Create a designer profile first.");
+  }
+}
+
+function requireLiveRole(roleId: string): Role {
+  const role = store.roles.find((r) => r.id === roleId);
+  if (!role?.live) throw new ApiError(404, "not_found", "This role is no longer open.");
+  return role;
+}
+
+function recordEvent(app: MockApplication, to: ApplicationStatus) {
+  app.events.push({ from: app.status, to, at: new Date().toISOString() });
+  app.status = to;
+  app.updatedAt = new Date().toISOString();
 }
 
 /** Best match first (when there is one), otherwise newest first. */
@@ -310,6 +450,7 @@ function toCandidate(d: SeedDesigner, r: Role): Candidate {
     tier: tierOf(score),
     explanation: coverageNote(d, r, "recruiter"),
     shortlisted: isShortlisted(r.id, d.id),
+    applied: isApplied(r.id, d.id),
   };
 }
 
@@ -334,7 +475,12 @@ function toMyRole(r: Role): MyRole {
     ...clone(r),
     screened: rankedCandidates(r).filter((c) => c.score >= CLEARED).length,
     shortlisted: shortlistCount(r.id),
+    applicants: applicantCount(r.id),
   };
+}
+
+function applicantCount(roleId: string) {
+  return store.applications.filter((a) => a.roleId === roleId && a.status !== "withdrawn").length;
 }
 
 /** Same rules and error codes as api.create_role. */
@@ -598,24 +744,96 @@ export const mockApi: FolioApi = {
   },
 
   async getMyApplications() {
+    const me = store.me.profile.id;
+    const mine = store.applications
+      .filter((a) => a.designerId === me)
+      .sort((a, b) => b.appliedAt.localeCompare(a.appliedAt));
     return respond({
-      applied: store.roles.filter((r) => store.applied.has(r.id)).map(toJob),
+      applied: mine.map((a) => toJob(requireRole(a.roleId))),
       saved: store.roles.filter((r) => store.saved.has(r.id)).map(toJob),
     });
   },
 
-  async applyToRole(roleId) {
-    requireRole(roleId);
-    if (store.applied.has(roleId)) {
+  async applyToRole(roleId, note) {
+    requireDesignerProfile();
+    const role = requireLiveRole(roleId);
+    const coverNote = note?.trim() || null;
+    if (coverNote && coverNote.length > 500) {
+      throw new ApiError(400, "too_long", "Your note is limited to 500 characters.");
+    }
+    const existing = applicationOf(roleId, store.me.profile.id);
+    if (existing && existing.status !== "withdrawn") {
       throw new ApiError(409, "already_applied", "You have already applied to this role.");
     }
-    store.applied.add(roleId);
+    if (existing) {
+      recordEvent(existing, "applied");
+      existing.coverNote = coverNote;
+      existing.appliedAt = new Date().toISOString();
+    } else {
+      const now = new Date().toISOString();
+      store.applications.push({
+        id: `mock-my-app-${store.nextApplicationId++}`,
+        roleId,
+        designerId: store.me.profile.id,
+        status: "applied",
+        coverNote,
+        appliedAt: now,
+        updatedAt: now,
+        events: [{ from: null, to: "applied", at: now }],
+      });
+    }
+    return respond(toJob(role));
+  },
+
+  async withdrawApplication(roleId) {
+    const app = applicationOf(roleId, store.me.profile.id);
+    if (!app) throw new ApiError(404, "not_found", "Application not found.");
+    if (app.status === "hired" || app.status === "rejected") {
+      throw new ApiError(409, "cannot_withdraw", "This application has already been decided.");
+    }
+    if (app.status !== "withdrawn") recordEvent(app, "withdrawn");
+    return respond(toJob(requireRole(roleId)));
   },
 
   async setRoleSaved(roleId, saved) {
+    if (saved) {
+      requireDesignerProfile();
+      requireLiveRole(roleId);
+      store.saved.add(roleId);
+    } else {
+      requireRole(roleId);
+      store.saved.delete(roleId);
+    }
+    return respond(toJob(requireRole(roleId)));
+  },
+
+  async getApplicants(roleId) {
     requireRole(roleId);
-    if (saved) store.saved.add(roleId);
-    else store.saved.delete(roleId);
+    const list = store.applications.filter((a) => a.roleId === roleId).map(toApplicant);
+    list.sort(
+      (a, b) =>
+        Number(a.status === "withdrawn") - Number(b.status === "withdrawn") ||
+        b.score - a.score ||
+        b.appliedAt.localeCompare(a.appliedAt),
+    );
+    return respond(list);
+  },
+
+  async setApplicationStatus(applicationId, status) {
+    const app = store.applications.find((a) => a.id === applicationId);
+    if (!app) throw new ApiError(404, "not_found", "Application not found.");
+    if (!RECRUITER_STATUSES.includes(status)) {
+      throw new ApiError(
+        400,
+        "invalid_status",
+        "Status must be viewed, interview, offer, hired or rejected.",
+      );
+    }
+    if (app.status === "withdrawn") {
+      throw new ApiError(409, "withdrawn", "The designer withdrew this application.");
+    }
+    if (app.status !== status) recordEvent(app, status);
+    return respond(toApplicant(app));
   },
 
   async getMyRoles() {
@@ -669,6 +887,7 @@ export const mockApi: FolioApi = {
         strongMatches: candidates.filter((c) => c.score >= STRONG).length,
         shortlisted,
         autoScreened: screened,
+        applicants: applicantCount(role.id),
       },
       funnel: {
         sourced: screened,
@@ -698,24 +917,45 @@ export const mockApi: FolioApi = {
     const entries: ShortlistEntry[] = store.shortlist
       .filter((s) => !roleId || s.roleId === roleId)
       .map((s) => {
-        const d = requireDesigner(s.designerId);
         const r = requireRole(s.roleId);
+        const { designer, score, explanation } = candidateFor(s.designerId, r);
         return {
-          designer: toDesigner(d),
+          designer,
           role: clone(r),
-          score: matchScore(d, r),
-          explanation: coverageNote(d, r, "recruiter"),
+          score,
+          explanation,
           suggested: s.suggested,
+          note: s.note ?? null,
+          addedAt: s.addedAt,
         };
-      });
+      })
+      .reverse(); // newest first
     return respond(entries);
   },
 
-  async addShortlist({ roleId, designerId }) {
+  async addShortlist({ roleId, designerId, note }) {
     requireRole(roleId);
-    requireDesigner(designerId);
-    if (!isShortlisted(roleId, designerId)) {
-      store.shortlist.push({ roleId, designerId, suggested: false });
+    if (designerId !== store.me.profile.id) requireDesigner(designerId);
+    const existing = store.shortlist.find(
+      (s) => s.roleId === roleId && s.designerId === designerId,
+    );
+    if (existing) {
+      if (note?.trim()) existing.note = note.trim();
+    } else {
+      store.shortlist.push({
+        roleId,
+        designerId,
+        suggested: false,
+        note: note?.trim() || null,
+        addedAt: new Date().toISOString(),
+      });
     }
+  },
+
+  async removeShortlist({ roleId, designerId }) {
+    requireRole(roleId);
+    store.shortlist = store.shortlist.filter(
+      (s) => !(s.roleId === roleId && s.designerId === designerId),
+    );
   },
 };
