@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-// Folio seed data — Thailand creative-industry marketplace
+// KANSO seed data — Thailand creative-industry marketplace
 // Mirrors the Base44 build: 6 designers, 15 projects, 5 live briefs.
 //
 // Only the mock backend (src/api/mock) reads this file. UI code gets data
@@ -483,7 +483,7 @@ export const matchedForYou = [
 // Placeholder identity: never put a real person's details in seed data.
 export const currentUser = {
   name: "Demo User",
-  email: "demo@folio.example",
+  email: "demo@kanso.example",
   initials: "DU",
   location: "Bangkok",
   languages: "Thai · English",

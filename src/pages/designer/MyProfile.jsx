@@ -111,7 +111,7 @@ export default function MyProfile() {
               <StyleBreakdown breakdown={portfolio.breakdown} />
             ) : (
               <p className="text-sm text-muted">
-                Publish tagged work and Folio will map the shape of your practice here.
+                Publish tagged work and KANSO will map the shape of your practice here.
               </p>
             )}
           </div>

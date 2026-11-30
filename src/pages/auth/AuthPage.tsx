@@ -59,7 +59,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
 
   return (
     <AuthShell
-      title={isSignup ? "Create your Folio account" : "Welcome back"}
+      title={isSignup ? "Create your KANSO account" : "Welcome back"}
       subtitle={
         isSignup
           ? as === "recruiter"
@@ -77,7 +77,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
           </>
         ) : (
           <>
-            New to Folio?{" "}
+            New to KANSO?{" "}
             <Link to={`/signup${query}`} className="font-semibold text-teal">
               Create an account
             </Link>

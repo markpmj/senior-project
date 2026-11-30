@@ -53,8 +53,8 @@ export default function Onboarding() {
     <AuthShell
       wide
       aside={logOut}
-      title={hasDesigner || hasCompany ? "Add another way to use Folio" : `Welcome, ${firstName}`}
-      subtitle="Tell us how you'll use Folio. You can add the other one later."
+      title={hasDesigner || hasCompany ? "Add another way to use KANSO" : `Welcome, ${firstName}`}
+      subtitle="Tell us how you'll use KANSO. You can add the other one later."
     >
       {!choice && (
         <div className="grid gap-4 sm:grid-cols-2">

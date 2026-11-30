@@ -1,4 +1,4 @@
-// Response shapes of the Folio API (docs/ARCHITECTURE.md §10).
+// Response shapes of the KANSO API (docs/ARCHITECTURE.md §10).
 // Both the mock backend and the n8n HTTP client return exactly these shapes,
 // so pages don't care which one is active.
 
@@ -320,7 +320,7 @@ export interface ShortlistEntry {
 }
 
 /** Every operation the UI needs from the backend. */
-export interface FolioApi {
+export interface KansoApi {
   getMe(): Promise<Me>;
   updateMe(input: UpdateMeInput): Promise<Me>;
   createDesignerProfile(input: CreateDesignerProfileInput): Promise<Me>;

@@ -37,7 +37,7 @@ function readBaht(text) {
   return /^\d+$/.test(clean) ? Number(clean) : NaN;
 }
 
-// "Post a role": the brief Folio scores every portfolio against.
+// "Post a role": the brief KANSO scores every portfolio against.
 export default function PostRoleModal({ open, onClose }) {
   const { showToast } = useRole();
   const navigate = useNavigate();
@@ -118,7 +118,7 @@ export default function PostRoleModal({ open, onClose }) {
       <form onSubmit={submit} className="p-8 pt-7">
         <h2 className="text-[24px] font-extrabold tracking-tight text-ink">Post a role</h2>
         <p className="mt-1 text-[15px] text-muted">
-          Describe the work you need. Folio scores every portfolio against it.
+          Describe the work you need. KANSO scores every portfolio against it.
         </p>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2">

@@ -1,4 +1,4 @@
-# Folio — Target Architecture (Draft v0.2)
+# KANSO — Target Architecture (Draft v0.2)
 
 > Status: **draft for discussion**. Items marked **[Decision]** are open choices — see
 > [§15 Open decisions](#15-open-decisions). Diagrams are Mermaid and render on GitHub.
@@ -10,7 +10,7 @@
 
 ## 1. Purpose and scope
 
-Folio is a portfolio-first hiring marketplace for Thai graphic designers. The current
+KANSO is a portfolio-first hiring marketplace for Thai graphic designers. The current
 codebase is a **front-end-only prototype**: every screen exists, but all data is hard-coded
 in `src/data/seed.js` and nothing persists. This document describes the architecture needed
 to turn that prototype into a working product.
@@ -69,7 +69,7 @@ flowchart LR
     end
 
     subgraph Hosting["Static hosting (Vercel / Netlify / Cloudflare Pages)"]
-        SPA["Folio SPA<br/>React + Vite + Tailwind"]
+        SPA["KANSO SPA<br/>React + Vite + Tailwind"]
     end
 
     subgraph N8N["n8n (backend)"]
@@ -357,7 +357,7 @@ flowchart LR
 ```
 
 1. **Webhook** — production URL only (never the `/webhook-test/` URL in the SPA); CORS
-   restricted to the Folio origin(s); response mode = "Respond to Webhook node".
+   restricted to the KANSO origin(s); response mode = "Respond to Webhook node".
 2. **Authenticate** — `SUB · auth.verify` (§6.3) returns the caller's `user_id` and roles,
    or a `401`.
 3. **Validate** — required fields, types, lengths, enums. Reject early with `400`.
@@ -511,7 +511,7 @@ Scale check: 1,000 designers × 100 live roles = 100k rows — trivial for Postg
 
 | Workflow | Trigger | Sync? | Input | Output |
 |---|---|---|---|---|
-| `API · POST /projects/suggest-fields` | Designer clicks "Let Folio suggest more fields" | **Sync** — response returned to the SPA (few seconds; show a spinner) | Cover image URL + title + brief + fields already chosen | `{ suggestions: [{ field, confidence, reason }] }`, also stored in `project_fields` (`source='ai'`, `confirmed=false`) |
+| `API · POST /projects/suggest-fields` | Designer clicks "Let KANSO suggest more fields" | **Sync** — response returned to the SPA (few seconds; show a spinner) | Cover image URL + title + brief + fields already chosen | `{ suggestions: [{ field, confidence, reason }] }`, also stored in `project_fields` (`source='ai'`, `confirmed=false`) |
 | `JOB · ai.summarizeDesigner` | Started (without waiting) after publish/unpublish; debounced to ≤ 1 run/hour per designer | Async | Designer's published projects + breakdown | `designer_profiles.ai_summary` |
 | `JOB · ai.fieldDepth` (optional) | After publish | Async | Project content | `projects.field_depth` (0–100) |
 
@@ -586,7 +586,7 @@ Other rules:
 - Keep prompts in the workflow (or a `prompts` table) with a `prompt_version` so changes are
   traceable.
 - **Human in the loop:** AI suggestions are only suggestions until the designer confirms
-  them. "Categorised by Folio" in the UI shows confirmed tags only.
+  them. "Categorised by KANSO" in the UI shows confirmed tags only.
 - **Cost control:** AI runs only on explicit actions (suggest, publish), never on page views;
   rate-limit `suggest-fields` per user (e.g. 20/day).
 
@@ -638,7 +638,7 @@ sequenceDiagram
     N->>DB: api.create_project(user_id, …)
     SPA->>ST: upload media (user's token, own folder)
     SPA->>N: POST /projects/media {projectId, path}
-    D->>SPA: "Let Folio suggest more fields"
+    D->>SPA: "Let KANSO suggest more fields"
     SPA->>N: POST /projects/suggest-fields {projectId}
     N->>AI: image + brief → JSON suggestions
     N->>DB: store suggestions (unconfirmed) + ai_runs
@@ -674,7 +674,7 @@ sequenceDiagram
   `application_events`. Recruiter status changes (`POST /applications/status`) add
   events, shown as a timeline in the designer's Applications tab.
 - **Save:** `POST /roles/save` / `POST /roles/unsave`.
-- **Shortlist:** `POST /shortlists` / `POST /shortlists/remove`. "Suggested by Folio" = `source='suggested'`,
+- **Shortlist:** `POST /shortlists` / `POST /shortlists/remove`. "Suggested by KANSO" = `source='suggested'`,
   optionally created for `strong` matches by a background job. **[Decision D5]**: is a
   designer notified when shortlisted?
 
@@ -758,7 +758,7 @@ and in the query string for reads (`?id=…`). Writes use `POST` with a verb pat
   credentials; set a strong `N8N_ENCRYPTION_KEY`; never paste keys into node parameters.
 - **Least-privilege DB role** for n8n: `EXECUTE` on `api` schema only, no direct table
   access, not the `postgres` superuser.
-- **CORS**: restrict each webhook's allowed origins to the Folio domains.
+- **CORS**: restrict each webhook's allowed origins to the KANSO domains.
 - **Rate limiting**: put n8n behind a reverse proxy / Cloudflare with per-IP limits; add
   per-user limits for AI endpoints in SQL (`ai_runs` count).
 - **n8n editor** protected (owner account + 2FA), not exposed on the same hostname as
@@ -798,8 +798,8 @@ and in the query string for reads (`?id=…`). Writes use `POST` with a verb pat
 | Environment | Front end | n8n | Supabase |
 |---|---|---|---|
 | Local | `npm run dev` (port 5180) | Docker (`n8nio/n8n`) | `supabase start` (Docker) + `seed.sql` |
-| Staging | Preview deploy per PR | n8n staging instance | Supabase project "folio-staging" |
-| Production | Main branch deploy | n8n production instance | Supabase project "folio-prod" |
+| Staging | Preview deploy per PR | n8n staging instance | Supabase project "kanso-staging" |
+| Production | Main branch deploy | n8n production instance | Supabase project "kanso-prod" |
 
 ### 13.2 Hosting n8n **[Decision N1]**
 
@@ -864,7 +864,7 @@ docs/
 | **2. Portfolio** | Persistent work | Projects + images (direct uploads with storage policies) + style breakdown + public feed + demo accounts; My Portfolio, Profile, Discover via n8n — see [phase-2-setup.md](phase-2-setup.md) |
 | **3. Roles & matching** | Core value | Roles endpoints; `matching.*` SQL functions; Find Jobs, Dashboard, Search Talent, My Roles; demo roles — see [phase-3-setup.md](phase-3-setup.md) |
 | **4. Pipeline** | Hiring loop | Applications (optional note, withdraw, status timeline), saved roles, private shortlists, recruiter Applicants page — see [phase-4-setup.md](phase-4-setup.md) |
-| **5. AI** | "Folio does the matching" | `SUB · ai.callClaude`, suggest-fields, summarize job, `ai_runs` |
+| **5. AI** | "KANSO does the matching" | `SUB · ai.callClaude`, suggest-fields, summarize job, `ai_runs` |
 | **6. Social** | Engagement | Appreciations, views, follows, notifications |
 | **7. Hardening** | Launch-ready | PDPA flows, rate limits, i18n, responsive sidebar, E2E tests, production deploy |
 

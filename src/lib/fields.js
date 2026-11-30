@@ -1,4 +1,4 @@
-// The creative-field taxonomy Folio matches portfolios on. This is reference
+// The creative-field taxonomy KANSO matches portfolios on. This is reference
 // data (it will become the `fields` table), not demo content, so UI code may
 // import it directly.
 

@@ -1,4 +1,4 @@
-// FolioApi over HTTP — maps each operation to its n8n webhook endpoint
+// KansoApi over HTTP — maps each operation to its n8n webhook endpoint
 // (docs/ARCHITECTURE.md §10, docs/phase-1-setup.md … phase-3-setup.md).
 // With VITE_API_MODE=http only the operations listed in LIVE_OPERATIONS
 // (src/api/index.ts) use it; the rest stay mocked until their phase.
@@ -11,7 +11,7 @@ import type {
   Dashboard,
   Designer,
   DesignerSummary,
-  FolioApi,
+  KansoApi,
   MyPortfolio,
   MyProject,
   Project,
@@ -97,7 +97,7 @@ export interface MediaStorage {
   remove(paths: string[]): Promise<void>;
 }
 
-export function createHttpApi(client: ApiClient, storage: MediaStorage): FolioApi {
+export function createHttpApi(client: ApiClient, storage: MediaStorage): KansoApi {
   const toProject = (p: WireFeedItem): Project => ({
     id: p.id,
     title: p.title,

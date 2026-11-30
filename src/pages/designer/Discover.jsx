@@ -83,7 +83,7 @@ export default function Discover() {
                   <ArrowUpRight size={15} className="text-muted" />
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-muted">
-                  {role.match?.explanation ?? "Add portfolio work and Folio will explain this match."}
+                  {role.match?.explanation ?? "Add portfolio work and KANSO will explain this match."}
                 </p>
               </div>
             ))}
@@ -114,7 +114,7 @@ export default function Discover() {
         </div>
 
         <div className="rounded-card border border-dashed border-line bg-white/60 p-5 text-sm text-muted">
-          Your profile is empty. Add three projects and Folio can start matching you properly.
+          Your profile is empty. Add three projects and KANSO can start matching you properly.
         </div>
       </aside>
 

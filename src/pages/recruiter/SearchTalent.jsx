@@ -44,7 +44,7 @@ export default function SearchTalent() {
         <div className="card mt-6 px-6 py-12 text-center">
           <p className="text-[17px] font-semibold text-ink">Post a role to search against</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted">
-            Folio ranks designers by how well their published work fits one of your live briefs.
+            KANSO ranks designers by how well their published work fits one of your live briefs.
           </p>
           <button onClick={openPostRole} className="btn-teal mx-auto mt-5">
             <Plus size={16} /> Post a role
@@ -59,7 +59,7 @@ export default function SearchTalent() {
       <p className="eyebrow">Portfolio-first search</p>
       <h1 className="page-title mt-1">Search Talent</h1>
       <p className="page-sub">
-        Describe the work you need — “packaging designer, F&amp;B, warm illustration” — and Folio
+        Describe the work you need — “packaging designer, F&amp;B, warm illustration” — and KANSO
         ranks designers by what they actually make.
       </p>
 

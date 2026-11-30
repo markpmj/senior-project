@@ -1,9 +1,9 @@
 {
-  "name": "folio",
+  "name": "kanso",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Folio — a portfolio-first creative hiring platform for Thailand (replica of the Base44 build)",
+  "description": "KANSO — a portfolio-first creative hiring platform for Thailand (replica of the Base44 build)",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
