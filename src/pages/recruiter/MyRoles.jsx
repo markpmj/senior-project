@@ -31,7 +31,7 @@ export default function MyRoles() {
           <p className="eyebrow">Open briefs</p>
           <h1 className="page-title mt-1">My Roles</h1>
           <p className="page-sub">
-            Every brief Folio is screening against — how many portfolios cleared the line, and how
+            Every brief KANSO is screening against — how many portfolios cleared the line, and how
             many you've shortlisted.
           </p>
         </div>
@@ -47,7 +47,7 @@ export default function MyRoles() {
           <div className="card px-6 py-12 text-center">
             <p className="text-[17px] font-semibold text-ink">No roles yet</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-muted">
-              Post a brief with the creative fields you need — Folio scores every published
+              Post a brief with the creative fields you need — KANSO scores every published
               portfolio against it straight away.
             </p>
             <button onClick={openPostRole} className="btn-teal mx-auto mt-5">

@@ -91,7 +91,7 @@ describe("mock backend", () => {
 
   it("never exposes a real person's details for the demo user", async () => {
     const me = await mockApi.getMe();
-    expect(me.profile.email).toBe("demo@folio.example");
+    expect(me.profile.email).toBe("demo@kanso.example");
   });
 
   it("gives the demo account both a designer profile and a company", async () => {

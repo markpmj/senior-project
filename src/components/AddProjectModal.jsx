@@ -113,7 +113,7 @@ export default function AddProjectModal({ open, onClose }) {
     <Modal open={open} onClose={close} maxWidth="max-w-2xl" label="Add a project">
       <form onSubmit={submit} className="p-8 pt-7">
         <h2 className="text-[24px] font-extrabold tracking-tight text-ink">Add a project</h2>
-        <p className="mt-1 text-[15px] text-muted">Show the work. Tag it and Folio does the matching.</p>
+        <p className="mt-1 text-[15px] text-muted">Show the work. Tag it and KANSO does the matching.</p>
 
         <label htmlFor="project-title" className="mt-6 block text-sm font-semibold text-ink">
           Project title
@@ -271,7 +271,7 @@ export default function AddProjectModal({ open, onClose }) {
           onClick={() => showToast("AI field suggestions arrive in a later phase")}
           className="mt-3 flex items-center gap-2 text-sm font-medium text-muted"
         >
-          <Sparkles size={14} /> Let Folio suggest more fields (coming soon)
+          <Sparkles size={14} /> Let KANSO suggest more fields (coming soon)
         </button>
 
         {publish.error && (

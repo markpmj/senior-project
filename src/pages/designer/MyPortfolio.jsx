@@ -42,7 +42,7 @@ export default function MyPortfolio() {
               </span>
               <h3 className="mt-4 text-[22px] font-bold text-ink">Your portfolio is a blank canvas</h3>
               <p className="mt-2 max-w-md text-[15px] text-muted">
-                Upload images, tag the creative fields, and Folio will start matching you to briefs.
+                Upload images, tag the creative fields, and KANSO will start matching you to briefs.
               </p>
               <button onClick={openUpload} className="btn-teal mt-6">
                 <Plus size={16} /> Add your first project
@@ -73,7 +73,7 @@ export default function MyPortfolio() {
             {data?.breakdown.length ? (
               <StyleBreakdown breakdown={data.breakdown} />
             ) : (
-              <p className="text-sm text-muted">Publish a tagged project and Folio will map the shape of your practice here.</p>
+              <p className="text-sm text-muted">Publish a tagged project and KANSO will map the shape of your practice here.</p>
             )}
           </div>
         </div>

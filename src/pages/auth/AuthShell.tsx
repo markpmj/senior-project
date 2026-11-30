@@ -23,9 +23,9 @@ export default function AuthShell({
       <header className="mx-auto flex max-w-app items-center justify-between px-6 py-5">
         <Link to="/" className="flex items-center gap-2">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-teal text-sm font-bold text-white">
-            F
+            K
           </span>
-          <span className="text-[20px] font-extrabold tracking-tight">Folio</span>
+          <span className="text-[20px] font-extrabold tracking-tight">KANSO</span>
         </Link>
         {aside}
       </header>

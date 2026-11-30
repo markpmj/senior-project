@@ -1,6 +1,6 @@
 // In-browser stand-in for the n8n backend, built on src/data/seed.js.
 //
-// It implements the same FolioApi contract the n8n endpoints will, including
+// It implements the same KansoApi contract the n8n endpoints will, including
 // derived values (screened / shortlisted counts, live match scores), so the UI
 // can be built against the real shapes before the backend exists.
 // Mutations (apply, save, shortlist, account) live in memory and reset on reload.
@@ -35,7 +35,7 @@ import type {
   CreateRoleInput,
   Designer,
   DesignerSummary,
-  FolioApi,
+  KansoApi,
   Job,
   JobFilter,
   Match,
@@ -541,7 +541,7 @@ function initialsOf(name: string) {
 
 // ── The API ───────────────────────────────────────────────────────────────
 
-export const mockApi: FolioApi = {
+export const mockApi: KansoApi = {
   async getMe() {
     return respond(cloneMe());
   },

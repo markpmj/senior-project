@@ -35,7 +35,7 @@ export default function Dashboard() {
         <div className="card mt-6 px-6 py-12 text-center">
           <p className="text-[17px] font-semibold text-ink">No live roles yet</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted">
-            Post a role and Folio screens every published portfolio against it — the best fits show
+            Post a role and KANSO screens every published portfolio against it — the best fits show
             up here before you've opened a single one.
           </p>
           <button onClick={openPostRole} className="btn-teal mx-auto mt-5">
@@ -95,7 +95,7 @@ export default function Dashboard() {
                 icon={Briefcase}
                 label="Open roles"
                 value={data.stats.openRoles}
-                sub="Live briefs on Folio"
+                sub="Live briefs on KANSO"
               />
               <StatTile
                 icon={Sparkles}
@@ -189,7 +189,7 @@ export default function Dashboard() {
         <div className="card p-5">
           <h3 className="text-[15px] font-semibold text-ink">How this works</h3>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Every portfolio is tagged by creative field the moment it's published. Folio compares
+            Every portfolio is tagged by creative field the moment it's published. KANSO compares
             that mix to the fields in your brief, weights it by how much of their practice each
             field represents, and describes the fit in plain language.
           </p>

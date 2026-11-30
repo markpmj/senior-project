@@ -80,7 +80,7 @@ export default function JobCard({ role, showApplication = false }) {
         <p className="text-sm text-body">
           {role.match
             ? role.match.explanation
-            : "Add portfolio work and Folio will explain this match."}
+            : "Add portfolio work and KANSO will explain this match."}
         </p>
       </div>
 

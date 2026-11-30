@@ -9,9 +9,9 @@ import { createApiClient } from "./apiClient.ts";
 import { createHttpApi } from "./httpApi.ts";
 import { mockApi } from "./mock/backend.ts";
 import { createSupabaseStorage } from "./storage.ts";
-import type { FolioApi } from "./types.ts";
+import type { KansoApi } from "./types.ts";
 
-type Operation = keyof FolioApi;
+type Operation = keyof KansoApi;
 
 /** Phase 1 — accounts (workflow "Folio API"). */
 export const PHASE_1_OPERATIONS = [
@@ -79,7 +79,7 @@ export const features = {
   pipeline: isLive("applyToRole") || !isLive("getJobs"),
 };
 
-function createApi(): FolioApi {
+function createApi(): KansoApi {
   if (!HTTP_MODE) return mockApi;
 
   const baseUrl = import.meta.env.VITE_API_BASE_URL;
@@ -99,7 +99,7 @@ function createApi(): FolioApi {
     createSupabaseStorage(supabase),
   );
 
-  const live: Partial<FolioApi> = {};
+  const live: Partial<KansoApi> = {};
   for (const op of LIVE_OPERATIONS) {
     (live as Record<string, unknown>)[op] = http[op];
   }

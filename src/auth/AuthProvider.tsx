@@ -4,7 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { authMode, supabase } from "../lib/supabase.ts";
 import { AuthContext, type AuthContextValue, type AuthStatus, type AuthUser } from "./auth-context.ts";
 
-const DEMO_USER: AuthUser = { id: "demo-user", email: "demo@folio.example" };
+const DEMO_USER: AuthUser = { id: "demo-user", email: "demo@kanso.example" };
 
 // Supabase messages are fine for developers; these read better on a form.
 const FRIENDLY: Record<string, string> = {

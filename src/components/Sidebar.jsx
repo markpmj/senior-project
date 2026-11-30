@@ -68,9 +68,9 @@ export default function Sidebar() {
     <aside className="flex h-full w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-cloud px-4 py-5">
       <div className="flex items-center gap-2 px-2">
         <span className="grid h-8 w-8 place-items-center rounded-lg bg-teal text-sm font-bold text-white">
-          F
+          K
         </span>
-        <span className="text-[20px] font-extrabold tracking-tight text-ink">Folio</span>
+        <span className="text-[20px] font-extrabold tracking-tight text-ink">KANSO</span>
       </div>
 
       <div className="mt-5 rounded-card bg-teal-wash/70 px-4 py-3">

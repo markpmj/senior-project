@@ -35,9 +35,9 @@ export default function Landing() {
         <div className="mx-auto flex max-w-app items-center justify-between px-6 py-4">
           <div className="flex items-center gap-2">
             <span className="grid h-8 w-8 place-items-center rounded-lg bg-teal text-sm font-bold text-white">
-              F
+              K
             </span>
-            <span className="text-[20px] font-extrabold tracking-tight">Folio</span>
+            <span className="text-[20px] font-extrabold tracking-tight">KANSO</span>
           </div>
           <nav className="hidden items-center gap-8 text-sm font-medium text-body md:flex">
             <a href="#how" className="transition hover:text-teal">How it works</a>
@@ -84,8 +84,8 @@ export default function Landing() {
               , not the résumé.
             </h1>
             <p className="mt-6 max-w-lg text-[18px] leading-relaxed text-body">
-              Folio is where Thailand's graphic designers get discovered. Publish your
-              portfolio, let Folio tag and match it, and get in front of the briefs that
+              KANSO is where Thailand's graphic designers get discovered. Publish your
+              portfolio, let KANSO tag and match it, and get in front of the briefs that
               actually fit your craft.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -146,12 +146,12 @@ export default function Landing() {
       {/* ── How it works ────────────────────────────────────── */}
       <section id="how" className="mx-auto max-w-app px-6 py-20">
         <div className="text-center">
-          <p className="eyebrow">How Folio works</p>
+          <p className="eyebrow">How KANSO works</p>
           <h2 className="mt-2 text-[clamp(28px,4vw,40px)] font-extrabold tracking-tight">
             Matched by the work itself
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-[17px] text-body">
-            No keyword-stuffed CVs. Folio reads the shape of your practice and lines it up
+            No keyword-stuffed CVs. KANSO reads the shape of your practice and lines it up
             against real briefs.
           </p>
         </div>
@@ -165,7 +165,7 @@ export default function Landing() {
           <Step
             icon={Sparkles}
             n="02"
-            title="Folio categorises it"
+            title="KANSO categorises it"
             body="Every project is tagged and aggregated into a style breakdown across ten creative fields."
           />
           <Step
@@ -266,7 +266,7 @@ export default function Landing() {
           <div>
             <p className="eyebrow">Fresh from the community</p>
             <h2 className="mt-2 text-[clamp(26px,3.5vw,36px)] font-extrabold tracking-tight">
-              The work on Folio
+              The work on KANSO
             </h2>
           </div>
           <button onClick={() => enter("designer")} className="hidden text-sm font-semibold text-teal sm:block">
@@ -330,9 +330,9 @@ export default function Landing() {
           <div className="flex flex-wrap items-center justify-between gap-6">
             <div className="flex items-center gap-2">
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-teal text-sm font-bold text-white">
-                F
+                K
               </span>
-              <span className="text-[18px] font-extrabold tracking-tight">Folio</span>
+              <span className="text-[18px] font-extrabold tracking-tight">KANSO</span>
             </div>
             <nav className="flex flex-wrap gap-6 text-sm text-muted">
               <a href="#how" className="hover:text-teal">How it works</a>
@@ -342,7 +342,7 @@ export default function Landing() {
             </nav>
           </div>
           <p className="mt-8 text-xs text-muted">
-            © {new Date().getFullYear()} Folio · A portfolio-first creative hiring platform for Thailand.
+            © {new Date().getFullYear()} KANSO · A portfolio-first creative hiring platform for Thailand.
             Student project — not affiliated with any real company.
           </p>
         </div>

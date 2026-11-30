@@ -70,7 +70,7 @@ export default function ProjectModal({ project, onClose }) {
           </div>
         )}
 
-        <p className="eyebrow mt-6">Categorised by Folio</p>
+        <p className="eyebrow mt-6">Categorised by KANSO</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {project.fields.map((f) => (
             <FieldTag key={f} field={f} />

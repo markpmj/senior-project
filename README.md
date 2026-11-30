@@ -1,6 +1,6 @@
-# Folio — creative hiring for Thailand
+# KANSO — creative hiring for Thailand
 
-A faithful replica of the **Folio** app built on Base44 — a portfolio-first
+A faithful replica of the **KANSO** app built on Base44 — a portfolio-first
 hiring marketplace that connects Thai graphic designers with recruiters.
 Rebuilt here on Base44's own stack: **React + Vite + Tailwind CSS**, with
 `react-router-dom` for routing and `lucide-react` for icons.

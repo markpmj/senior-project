@@ -4,7 +4,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Folio palette (exact values from the original build brief)
+        // KANSO palette (exact values from the original build brief)
         teal: {
           DEFAULT: "#15716B", // Transformative Teal — primary / accent
           deep: "#0E524E",

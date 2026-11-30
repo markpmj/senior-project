@@ -76,7 +76,7 @@ body {
   background-clip: content-box;
 }
 
-@keyframes folio-pop {
+@keyframes kanso-pop {
   from {
     opacity: 0;
     transform: translateY(8px) scale(0.99);
@@ -87,9 +87,9 @@ body {
   }
 }
 .animate-pop {
-  animation: folio-pop 0.18s ease-out;
+  animation: kanso-pop 0.18s ease-out;
 }
-@keyframes folio-fade {
+@keyframes kanso-fade {
   from {
     opacity: 0;
   }
@@ -98,5 +98,5 @@ body {
   }
 }
 .animate-fade {
-  animation: folio-fade 0.15s ease-out;
+  animation: kanso-fade 0.15s ease-out;
 }

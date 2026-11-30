@@ -108,7 +108,7 @@ export default function Shortlists() {
                       </button>
                       {s.suggested && (
                         <span className="flex items-center gap-1 rounded-full bg-teal-wash px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-teal">
-                          <Sparkles size={10} /> Suggested by Folio
+                          <Sparkles size={10} /> Suggested by KANSO
                         </span>
                       )}
                     </div>
