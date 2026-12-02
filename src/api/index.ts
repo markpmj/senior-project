@@ -1,13 +1,15 @@
-// Picks the backend the UI talks to.
-//   VITE_API_MODE=mock (default) → everything runs on the in-browser mock
-//   VITE_API_MODE=http           → the operations built in n8n so far go to
-//                                  VITE_API_BASE_URL; the rest stay mocked
-//                                  until their phase lands.
+// Picks the backend the UI talks to (docs/ARCHITECTURE.md §4.4).
+//   VITE_API_MODE=supabase → every operation goes straight to Supabase through
+//                            the kanso_api RPC (no n8n executions)
+//   VITE_API_MODE=mock     → everything runs on the in-browser mock (default)
+//   VITE_API_MODE=http     → legacy: the n8n API workflows of Phases 1–4, for
+//                            rollback until they are deleted
 
 import { getAccessToken, refreshAccessToken, supabase } from "../lib/supabase.ts";
 import { createApiClient } from "./apiClient.ts";
 import { createHttpApi } from "./httpApi.ts";
 import { mockApi } from "./mock/backend.ts";
+import { createRpcClient, supabaseRpc } from "./rpcClient.ts";
 import { createSupabaseStorage } from "./storage.ts";
 import type { KansoApi } from "./types.ts";
 
@@ -57,8 +59,8 @@ export const PHASE_4_OPERATIONS = [
 ] as const satisfies readonly Operation[];
 
 /**
- * Operations served by the real backend in http mode. Add a phase's list once
- * its n8n workflow is live (check with `npm run check:live`).
+ * Legacy http mode only: the operations whose n8n workflow is live. (In
+ * supabase mode every operation is live — kanso_api serves them all.)
  */
 export const LIVE_OPERATIONS: readonly Operation[] = [
   ...PHASE_1_OPERATIONS,
@@ -67,28 +69,37 @@ export const LIVE_OPERATIONS: readonly Operation[] = [
   ...PHASE_4_OPERATIONS,
 ];
 
-const HTTP_MODE = import.meta.env.VITE_API_MODE === "http";
-const isLive = (op: Operation) => !HTTP_MODE || LIVE_OPERATIONS.includes(op);
+const MODE = import.meta.env.VITE_API_MODE ?? "mock";
+const isLive = (op: Operation) => MODE !== "http" || LIVE_OPERATIONS.includes(op);
 
 /**
  * What the UI may offer. A mocked operation can only act on mocked data, so
- * once roles come from the real backend, Apply / Save / Shortlist (Phase 4)
- * stay off until they are live too.
+ * in http mode Apply / Save / Shortlist stay off while roles are live but the
+ * pipeline isn't. Always on in supabase and mock mode.
  */
 export const features = {
   pipeline: isLive("applyToRole") || !isLive("getJobs"),
 };
 
+function requireSupabase(mode: string) {
+  if (!supabase) {
+    throw new Error(
+      `VITE_API_MODE=${mode} requires VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.`,
+    );
+  }
+  return supabase;
+}
+
 function createApi(): KansoApi {
-  if (!HTTP_MODE) return mockApi;
+  if (MODE === "supabase") {
+    const client = requireSupabase(MODE);
+    return createHttpApi(createRpcClient(supabaseRpc(client)), createSupabaseStorage(client));
+  }
+  if (MODE !== "http") return mockApi;
 
   const baseUrl = import.meta.env.VITE_API_BASE_URL;
   if (!baseUrl) throw new Error("VITE_API_MODE=http requires VITE_API_BASE_URL.");
-  if (!supabase) {
-    throw new Error(
-      "VITE_API_MODE=http requires VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.",
-    );
-  }
+  const client = requireSupabase(MODE);
 
   const http = createHttpApi(
     createApiClient({
@@ -96,7 +107,7 @@ function createApi(): KansoApi {
       getToken: getAccessToken,
       onUnauthorized: refreshAccessToken,
     }),
-    createSupabaseStorage(supabase),
+    createSupabaseStorage(client),
   );
 
   const live: Partial<KansoApi> = {};

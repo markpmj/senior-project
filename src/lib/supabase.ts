@@ -1,5 +1,6 @@
-// Supabase client — used only for Auth (sign-up, log-in, session tokens).
-// All data goes through the n8n API (docs/ARCHITECTURE.md §3.2).
+// Supabase client — Auth (sign-up, log-in, sessions), Storage uploads and, in
+// VITE_API_MODE=supabase, every API call through the kanso_api RPC
+// (docs/ARCHITECTURE.md §3.2).
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -13,12 +14,15 @@ export const supabase: SupabaseClient | null =
       })
     : null;
 
+const apiMode = import.meta.env.VITE_API_MODE;
+
 /**
- * "supabase" → real accounts (VITE_API_MODE=http with Supabase configured).
+ * "supabase" → real accounts (VITE_API_MODE=supabase or the legacy http, with
+ *              Supabase configured).
  * "mock"     → always signed in as the demo user; no backend needed.
  */
 export const authMode: "supabase" | "mock" =
-  import.meta.env.VITE_API_MODE === "http" && supabase ? "supabase" : "mock";
+  (apiMode === "supabase" || apiMode === "http") && supabase ? "supabase" : "mock";
 
 /** Current access token for the API, or null when signed out / in mock mode. */
 export async function getAccessToken(): Promise<string | null> {

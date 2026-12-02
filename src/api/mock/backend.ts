@@ -1,10 +1,10 @@
-// In-browser stand-in for the n8n backend, built on src/data/seed.js.
+// In-browser stand-in for the backend, built on src/data/seed.js
+// (VITE_API_MODE=mock, the default).
 //
-// It implements the same KansoApi contract the n8n endpoints will, including
-// derived values (screened / shortlisted counts, live match scores), so the UI
-// can be built against the real shapes before the backend exists.
-// Mutations (apply, save, shortlist, account) live in memory and reset on reload.
-// In VITE_API_MODE=http the account operations go to n8n instead (index.ts).
+// It implements the same KansoApi contract and rules as the api.* SQL
+// functions, including derived values (screened / shortlisted counts, live
+// match scores), so the UI works offline and new screens can be built before
+// their backend exists. Mutations live in memory and reset on reload.
 
 import {
   designers,
