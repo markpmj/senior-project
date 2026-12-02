@@ -1,6 +1,13 @@
 # n8n workflows
 
-Exported n8n workflows for the Folio backend. Credentials are **not** included.
+Exported n8n workflows for the KANSO backend. Credentials are **not** included.
+
+> **Since Phase 4.5 the website no longer calls these API workflows** — it talks
+> to Supabase directly through the `kanso_api` RPC, so browsing uses no n8n
+> executions ([docs/phase-4-5-setup.md](../docs/phase-4-5-setup.md)). The four
+> workflows below are kept, switched off, for rollback (`VITE_API_MODE=http`)
+> until Phase 7. n8n's job from Phase 5 on is AI and background work
+> ([ARCHITECTURE.md §6.2](../docs/ARCHITECTURE.md#62-n8n-workflows)).
 
 | File | What it serves |
 |---|---|

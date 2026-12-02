@@ -1,10 +1,16 @@
-# KANSO — Target Architecture (Draft v0.2)
+# KANSO — Target Architecture (v0.3)
 
 > Status: **draft for discussion**. Items marked **[Decision]** are open choices — see
 > [§15 Open decisions](#15-open-decisions). Diagrams are Mermaid and render on GitHub.
 >
-> **v0.2 change:** the backend is now **n8n** (API + orchestration + AI calls) with
-> **Supabase** as the database, auth and file storage behind it.
+> **v0.3 change — built for 2,500 n8n executions a month.** The browser now talks to
+> **Supabase** directly for everything a user clicks (one RPC entry point, `kanso_api`,
+> in front of the same `api.*` SQL functions), so browsing costs **no** n8n executions.
+> **n8n** is kept for automation that needs the outside world — Claude now, email later —
+> and is only ever started by the database or a schedule, never by the browser
+> (§3, §6). Phases 1–4 originally ran through four n8n API workflows; Phase 4.5 retires them.
+>
+> v0.2 made n8n the backend API with Supabase behind it.
 
 ---
 
@@ -56,8 +62,9 @@ Dashboard "Shortlisted" hard-coded to 0; README described match rings the UI no 
 
 ## 3. Architecture overview
 
-**Chosen approach:** React SPA → **n8n** (backend API, business logic, AI orchestration)
-→ **Supabase** (Postgres, Auth, Storage) and the **Claude API**.
+**Chosen approach:** React SPA → **Supabase** (Auth, Storage, and Postgres with the
+business logic in SQL functions behind one RPC entry point). **n8n** runs automation —
+Claude calls, scheduled jobs, later email — woken only by the database or a clock.
 
 ### 3.1 System context
 
@@ -72,59 +79,61 @@ flowchart LR
         SPA["KANSO SPA<br/>React + Vite + Tailwind"]
     end
 
-    subgraph N8N["n8n (backend)"]
-        WH["Webhook workflows<br/>/api/v1/*"]
-        SUB["Sub-workflows<br/>auth · errors · matching"]
-        JOBS["Background workflows<br/>AI summaries · schedules"]
-    end
-
     subgraph Supabase
         AUTH[Auth<br/>email + Google]
-        DB[(Postgres<br/>tables + SQL functions)]
-        ST[Storage<br/>project media, avatars]
+        RPC["RPC entry point<br/>kanso_api(endpoint, input)"]
+        DB[(Postgres<br/>api.* functions · RLS<br/>ai_requests · jobs queue)]
+        ST[Storage<br/>project media]
+        CRON[pg_cron<br/>database-only chores]
+    end
+
+    subgraph N8N["n8n (automation only — not reachable from the browser)"]
+        AI["KANSO AI · Instant"]
+        WK["KANSO Worker · Hourly"]
+        MT["KANSO Maintenance · Weekly"]
     end
 
     CLAUDE[Claude API]
 
     D --> SPA
     R --> SPA
-    SPA -->|"① login / session (supabase-js)"| AUTH
-    SPA -->|"② HTTPS + Bearer JWT"| WH
-    SPA -->|"③ upload image to own folder (user's session)"| ST
-    WH --> SUB
-    SUB -->|verify token| AUTH
-    SUB -->|"Postgres node: call SQL functions"| DB
-    WH -->|"HTTP Request node"| CLAUDE
-    JOBS --> DB
-    JOBS --> CLAUDE
+    SPA -->|"① login / session"| AUTH
+    SPA -->|"② every read & write (user's JWT)"| RPC
+    RPC --> DB
+    SPA -->|"③ upload image to own folder"| ST
+    CRON --> DB
+    DB -->|"④ new AI request → webhook (pg_net, secret header)"| AI
+    WK -->|"⑤ hourly: claim queued jobs"| DB
+    AI --> CLAUDE
+    WK --> CLAUDE
+    AI -->|"write result (worker role)"| DB
+    MT --> ST
 ```
 
 ### 3.2 Who talks to whom — and why
 
 | Path | Purpose | Why this way |
 |---|---|---|
-| ① SPA → Supabase Auth | Sign up, log in, refresh session | n8n is not an identity provider. Supabase Auth gives email + Google login and issues a **JWT** the SPA sends to n8n |
-| ② SPA → n8n webhooks | **All business reads and writes, and AI** | Single backend entry point; logic lives in n8n workflows |
-| ③ SPA → Supabase Storage | Upload images | Large files should not stream through n8n. The browser uploads with the user's own session into their own folder (storage policies), then registers the path with n8n (§6.5) |
-| n8n → Supabase Postgres | Data access | Through the Postgres node calling SQL functions (§6.4) |
-| n8n → Claude API | AI tagging and summaries | API key stays inside n8n credentials, never in the browser |
+| ① SPA → Supabase Auth | Sign up, log in, refresh session | Supabase Auth gives email + Google login and issues the **JWT** every later call carries |
+| ② SPA → `kanso_api` (Supabase RPC) | **All business reads and writes** | One entry point in front of the `api.*` SQL functions; Supabase verifies the JWT and the function gets the caller's id from it. **Costs no n8n executions** (§6.1) |
+| ③ SPA → Supabase Storage | Upload images | The browser uploads with the user's own session into their own folder (storage policies), then registers the path through `kanso_api` (§6.5) |
+| ④ Postgres → n8n | AI work a user is waiting for (a category for each uploaded image) | The database checks quotas first, then calls a secret n8n webhook — one execution per upload batch, never one per image or click (§6.2) |
+| ⑤ n8n schedule → Postgres | Everything that can wait (AI summaries, emails, retries) | One execution per run handles the whole queue (§6.2) |
+| n8n → Claude API | AI tagging and summaries | The API key stays inside n8n credentials, never in the browser |
 
-**[Decision N2]** Optionally let the SPA read *public* data (Discover feed, public
-profiles) straight from Supabase with RLS, to save n8n executions and latency. The
-default in this document is "everything through n8n".
+### 3.3 Why this split — the n8n execution budget
 
-### 3.3 Why n8n works here — and what to watch
+n8n Cloud counts every workflow run as an execution, and the plan allows **2,500 a month
+(~83 a day)**. When every API call was an execution (v0.2), one designer session cost
+~15–25 and a recruiter session ~20–40 — about 100 sessions a month for everyone. Moving
+the data path to Supabase makes browsing free; n8n's cost becomes **fixed and capped**
+(§6.3).
 
-| Strength | Watch out for |
+| Kept from v0.2 | Changed in v0.3 |
 |---|---|
-| Visual workflows — easy to demo and explain | Each API call = one workflow execution → added latency (tens to hundreds of ms) and, on n8n Cloud, counts against the plan's execution quota |
-| Built-in Supabase, Postgres, HTTP, Schedule, Webhook nodes | Authorization is **your** responsibility in every workflow (n8n uses privileged DB credentials, which bypass RLS) |
-| Same tool handles API, background jobs and AI | Workflows are JSON — need a discipline for version control and review |
-| Easy to change AI prompts without redeploying the SPA | No type safety between SPA and API — document and test the contract |
-
-The design below addresses each "watch out" item: a shared auth sub-workflow (§6.2), SQL
-functions that take the caller's `user_id` (§6.4), exported workflows in git (§13), and an
-API contract with tests (§10, §12).
+| All business rules in `api.*` SQL functions that take the caller's id — tested in `supabase/tests` | The caller's id now comes from the verified JWT inside Postgres (`auth.uid()`), not from n8n |
+| One envelope (`{ status, body: { data } \| { error } }`) and the same endpoint names | Called with `supabase.rpc('kanso_api', …)` instead of an n8n webhook per path |
+| n8n for AI and background work, prompts editable without redeploying | n8n is started by the database or a schedule only, behind a secret, with daily caps and a monthly budget guard |
 
 ---
 
@@ -134,12 +143,13 @@ API contract with tests (§10, §12).
 
 1. **Pages never call the backend directly.** All data goes through feature-level hooks
    (`useFeed`, `useMyProjects`, `useDashboard`, …) built on TanStack Query, which call a
-   single API client. This lets us swap `seed.js` → n8n without rewriting screens.
+   single API client. This let us swap `seed.js` → n8n → Supabase RPC without rewriting
+   screens.
 2. **Server state ≠ UI state.** Server data lives in TanStack Query's cache; React context
    is only for app-wide UI concerns (active view, toasts, locale).
 3. **Feature folders.** Code is grouped by product feature, not by file type.
 4. **Typed contract.** Migrate to TypeScript gradually; define request/response types (zod
-   schemas) for every n8n endpoint in one place.
+   schemas) for every API endpoint in one place (today: `src/api/types.ts`).
 
 ### 4.2 Proposed folder structure
 
@@ -169,8 +179,8 @@ src/
   shared/
     ui/                   # Modal, Avatar, FieldTag, MatchBadge, MatchRing, Cover, Toast…
     lib/
-      apiClient.ts        # fetch wrapper for n8n (see §4.4)
-      supabase.ts         # supabase-js — auth + storage upload only
+      rpcClient.ts        # kanso_api transport (see §4.4)
+      supabase.ts         # supabase-js — auth, storage, kanso_api
       match.ts            # tier/label helpers (display only — scoring is server-side)
       format.ts
     api/contract.ts       # zod schemas + types for every endpoint
@@ -193,13 +203,18 @@ src/
 
 ### 4.4 API client
 
-One small module owns every call to n8n:
+Screens only use TanStack Query hooks over one `KansoApi` interface; how it reaches
+the backend is chosen by `VITE_API_MODE`:
 
-- Base URL from `VITE_API_BASE_URL` (e.g. `https://n8n.example.com/webhook/api/v1`).
-- Reads the current Supabase session and sends `Authorization: Bearer <access_token>`.
-- Parses the standard response envelope (§10.1) and throws a typed `ApiError` on failure.
-- On `401`, refreshes the Supabase session once and retries, then redirects to `/login`.
-- Validates responses with the zod schema from `shared/api/contract.ts` in development.
+| Mode | Transport | Use |
+|---|---|---|
+| `supabase` (default from Phase 4.5) | `supabase.rpc('kanso_api', { p_endpoint, p_input })` — `src/api/rpcClient.ts` maps each API path (e.g. `POST /roles/apply`) to its endpoint name | Production and development |
+| `mock` | In-browser mock built on `seed.js` with the same rules | Offline work, tests, demos without a backend |
+| `http` (legacy) | n8n webhooks per path, as in Phases 1–4 | Kept for rollback until the n8n API workflows are deleted |
+
+- supabase-js sends the user's session token and refreshes it automatically.
+- The response envelope (§10.1) is unwrapped in one place; failures become a typed
+  `ApiError` with the server's status and code.
 
 ### 4.5 Routing and guards
 
@@ -277,9 +292,15 @@ erDiagram
 | Table | Columns |
 |---|---|
 | `projects` | `id` pk, `designer_id` fk, `title`, `description` (the brief), `role_on_project`, `tools text[]`, `link_url`, `cover_path`, `status` (`draft`\|`published`), `field_depth int`, `views_count`, `appreciations_count`, `published_at` |
-| `project_media` | `id` pk, `project_id` fk, `storage_path`, `kind` (`image`\|`video`), `width`, `height`, `sort_order` |
-| `project_fields` | `project_id` fk, `field_code` fk, `source` (`designer`\|`ai`), `confidence numeric`, `confirmed bool` — pk (project_id, field_code) |
-| `designer_field_breakdown` | `designer_id` fk, `field_code` fk, `pct int` — **derived** (see §7.1) |
+| `project_media` | `id` pk, `project_id` fk, `storage_path`, `kind` (`image`\|`video`), `width`, `height`, `sort_order`; **per-image category (Phase 5):** `field_code` fk null — the **confirmed** category, exactly one per image; `field_source` (`ai`\|`designer`); `field_confirmed_at`; the AI's suggestion, kept until the designer decides: `ai_field_code`, `ai_confidence`, `ai_reason`, `ai_request_id` |
+| `project_fields` | `project_id` fk, `field_code` fk — pk (project_id, field_code). **Derived from Phase 5:** the set of confirmed image categories in the project, rebuilt whenever one changes (kept as a table so feed and matching queries stay simple) |
+| `designer_field_breakdown` | `designer_id` fk, `field_code` fk, `pct int` — **derived** from confirmed image categories (see §7.1) |
+
+**Categories belong to images, not projects (Phase 5).** Each image gets its own
+category: the AI suggests one when the image is uploaded, and it only counts once the
+designer confirms it (or picks another). A project can only be published when **every**
+image has a confirmed category. A project's fields are simply the categories of its
+images. Per-image **keywords** are deferred until their design is settled.
 
 **Hiring**
 
@@ -297,7 +318,9 @@ erDiagram
 
 | Table | Columns |
 |---|---|
-| `ai_runs` | `id` pk, `kind` (`suggest_fields`\|`summarize_designer`\|…), `subject_id`, `model`, `prompt_version`, `status` (`ok`\|`refused`\|`error`), `input_tokens`, `output_tokens`, `n8n_execution_id`, `created_at` — traceability and cost tracking |
+| `ai_requests` | `id` pk, `user_id` fk, `kind` (`tag_images`), `project_id`, `media_ids uuid[]` (≤ 10), `status` (`queued`\|`running`\|`done`\|`failed`\|`skipped`), `sent_via` (`webhook`\|`worker`), `created_at`, `finished_at` — one row per upload batch; quotas and the budget guard count these |
+| `jobs` | `id` pk, `kind` (`summarize_designer`\|…), `subject_id`, `status`, `attempts`, `run_after`, `created_at` — the hourly worker's queue; at most one queued job per kind and subject |
+| `ai_runs` | `id` pk, `kind` (`tag_images`\|`summarize_designer`\|…), `subject_id`, `model`, `prompt_version`, `status` (`ok`\|`refused`\|`error`), `input_tokens`, `output_tokens`, `n8n_execution_id`, `created_at` — traceability and cost tracking |
 
 **Social (Phase 6)**
 
@@ -316,7 +339,7 @@ erDiagram
 | `designers[]` | `profiles` + `designer_profiles` |
 | `designer.styleBreakdown` | `designer_field_breakdown` (computed, not entered) |
 | `designer.fields` | top fields from the breakdown |
-| `projects[]` | `projects` + `project_fields` (+ `project_media` when real images exist) |
+| `projects[]` | `projects` + `project_fields` (no `project_media`: demo projects have gradient covers, not images — see §7.1, D10) |
 | `roles[]` (company as text) | `companies` + `roles` + `role_fields`; salary string → `salary_min/max/unit` |
 | `role.screened` / `role.shortlisted` | computed: count of `match_scores` ≥ 70 / count of `shortlists` |
 | `SEED_MATCH` | removed — `match_scores` computed for every pair |
@@ -329,121 +352,153 @@ for presentations.
 
 ---
 
-## 6. Backend design (n8n)
+## 6. Backend design — Supabase API, n8n automation
 
-### 6.1 Workflow types
+### 6.1 The data path: `kanso_api` (Phase 4.5)
 
-| Type | Trigger | Examples |
-|---|---|---|
-| **API workflow** | Webhook node (`/api/v1/...`), responds with "Respond to Webhook" node | `GET /feed`, `POST /projects`, `GET /dashboard` |
-| **Sub-workflow** | Execute Workflow Trigger — called by other workflows | `auth.verify`, `errors.respond`, `ai.callClaude`, `matching.recompute` |
-| **Background workflow** | Schedule Trigger, or called asynchronously by an API workflow | `ai.summarizeDesigner`, nightly consistency check, orphaned-media cleanup |
-
-Naming convention: `API · POST /projects/publish`, `SUB · auth.verify`,
-`JOB · ai.summarizeDesigner`. Use n8n tags `api`, `sub`, `job`, and the feature name.
-
-### 6.2 Standard shape of every API workflow
-
-```mermaid
-flowchart LR
-    A["Webhook<br/>POST /projects/publish"] --> B["Execute: SUB · auth.verify<br/>→ user_id, designer?, company_ids"]
-    B -->|401| X["Execute: SUB · errors.respond"]
-    B --> C["Validate input<br/>(IF / Code node)"]
-    C -->|400| X
-    C --> D["Postgres node<br/>select api.publish_project($user_id, $id)"]
-    D -->|"error: forbidden / not_found"| X
-    D --> E["Optional async step<br/>(Execute JOB without waiting)"]
-    E --> F["Respond to Webhook<br/>200 { data }"]
-```
-
-1. **Webhook** — production URL only (never the `/webhook-test/` URL in the SPA); CORS
-   restricted to the KANSO origin(s); response mode = "Respond to Webhook node".
-2. **Authenticate** — `SUB · auth.verify` (§6.3) returns the caller's `user_id` and roles,
-   or a `401`.
-3. **Validate** — required fields, types, lengths, enums. Reject early with `400`.
-4. **Do the work** — call one SQL function, passing `user_id` explicitly (§6.4).
-5. **Kick off slow work asynchronously** (AI summaries, notifications) — don't make the
-   user wait.
-6. **Respond** with the standard envelope (§10.1).
-7. **Error branch** — every node that can fail routes to `SUB · errors.respond`; set a
-   workflow-level Error Workflow that logs failures.
-
-### 6.3 Authentication in n8n — `SUB · auth.verify`
-
-The SPA sends the Supabase access token as `Authorization: Bearer <jwt>`.
-
-| Option | How | Trade-off |
-|---|---|---|
-| **A (start here)** | HTTP Request node → `GET {SUPABASE_URL}/auth/v1/user` with headers `apikey: <anon key>` and `Authorization: Bearer <jwt>` | Simple and always correct (Supabase validates the token); one extra network call per request |
-| B (optimise later) | Verify the JWT signature inside n8n (Webhook "JWT Auth" or a Code/JWT node) using the Supabase project's signing key | No extra call; must handle key configuration and rotation yourself |
-
-After verification, one SQL call loads the caller context:
-`api.get_caller_context(user_id)` → `{ user_id, has_designer_profile, company_ids[] }`.
-Workflows use it for role checks (e.g. recruiter-only endpoints). **[Decision N3]**
-
-### 6.4 Data access from n8n
-
-n8n connects with privileged credentials, so **Row-Level Security does not protect these
-calls**. The rule is therefore:
-
-> **Every API workflow calls exactly one SQL function in the `api` schema, passing the
-> verified `user_id` as the first argument. The function performs the authorization check
-> and the query.**
+Every screen reaches the database through **one RPC function**:
 
 ```sql
--- example shape (illustrative)
-create function api.publish_project(p_user_id uuid, p_project_id uuid)
-returns jsonb language plpgsql security definer as $$
-begin
-  if not exists (select 1 from projects
-                 where id = p_project_id and designer_id = p_user_id) then
-    raise exception 'forbidden' using errcode = 'P0001';
-  end if;
-  update projects set status = 'published', published_at = now()
-   where id = p_project_id;
-  perform matching.recompute_for_designer(p_user_id);
-  return jsonb_build_object('id', p_project_id, 'status', 'published');
-end $$;
+-- supabase/migrations/20261202000000_phase4_5_direct_api.sql (simplified)
+create function public.kanso_api(p_endpoint text, p_input jsonb default '{}')
+returns jsonb language sql security definer set search_path = '' as $$
+  select api.dispatch(p_endpoint, (select auth.uid()), coalesce(p_input, '{}'))
+$$;
+grant execute on function public.kanso_api(text, jsonb) to anon, authenticated;
 ```
 
-Why SQL functions instead of many n8n nodes:
+- Supabase verifies the caller's JWT; `auth.uid()` is the signed-in user (or `null`
+  signed out). Nothing in the request body can choose a different user.
+- `api.dispatch` and every `api.*` function are unchanged from Phases 1–4: each takes
+  the caller's id and does its own authorization check — the rule stays
+  **"one endpoint = one SQL function that authorizes and does the work"**, tested in
+  `supabase/tests`.
+- Signed out (`anon`), only the public endpoints answer (`feed`); everything else
+  returns the usual `401` envelope.
+- The `api` and `matching` schemas are not exposed to the browser; `kanso_api` is the
+  only door. RLS stays on every table as a second line of defence (Storage relies on it).
+- Worker-only endpoints for n8n (claim a job, save a result — Phase 5) live in a
+  separate `api.worker_dispatch`, executable only by the `n8n_api` role, never through
+  `kanso_api`.
 
-- Authorization and business rules live in one testable place (§12).
-- One round-trip per request — faster than chaining several Supabase nodes.
-- Joins and aggregates (dashboard, talent search) are natural in SQL.
-- Workflows stay thin and readable: verify → validate → call → respond.
+### 6.2 n8n workflows
 
-| n8n node | Use for |
-|---|---|
-| **Postgres node** (recommended) | Calling `api.*` functions; connect with a dedicated DB role that only has `EXECUTE` on the `api` schema |
-| Supabase node | Quick prototypes / simple single-table admin workflows |
-Keep RLS enabled on all tables anyway — it still protects Storage and any direct reads
-allowed under **[Decision N2]**.
+n8n is **never called by the browser**. It is woken by the database (a webhook sent by
+`pg_net` with a secret header; the URL and secret live in Supabase Vault) or by its own
+schedule, and reads/writes through `api.worker_dispatch` with the restricted `n8n_api`
+Postgres role.
 
-### 6.5 File uploads (as built in Phase 2)
+| Workflow | Trigger | Does | Executions |
+|---|---|---|---|
+| **KANSO AI · Instant** | Database webhook on a new `ai_requests` row (quota already checked) | **Image categories** while the designer is uploading: claim the batch → **one** Claude call with all its images → save one suggestion per image. The browser polls through `kanso_api` (free) | 1 per **upload batch** (≤ 10 images) |
+| **KANSO Worker · Hourly** | Schedule, hourly 08:00–22:00 Asia/Bangkok | Works through the `jobs` queue in one run: AI portfolio summaries (at most one queued per designer), image batches that missed the instant path, later notification emails | 1 per run |
+| **KANSO Maintenance · Weekly** | Schedule, weekly | Deletes drafts abandoned for 7 days and their images, images no project references, old AI request data | 1 per run |
+| **KANSO Errors** | n8n Error Workflow of the three above | Logs failures (and later alerts) | rare |
 
-The browser uploads with the **signed-in user's own session**, straight to Storage. The
-bucket's policies only allow writes inside the user's folder (`<user id>/…`), and the
-bucket itself limits size (10 MB) and type (JPG / PNG / WebP). n8n then only records the
-path — so **n8n never needs the Supabase secret key**. (The earlier plan had n8n issue
-signed upload URLs; this is simpler and keeps the secret out of n8n.)
+Database-only chores — the nightly match-score consistency check, expiring stale
+`ai_requests` — run on **pg_cron** inside Supabase and cost no executions.
 
 ```mermaid
 sequenceDiagram
     participant SPA
-    participant N as n8n
-    participant ST as Supabase Storage
+    participant DB as Supabase (kanso_api)
+    participant N as n8n · AI Instant
+    participant C as Claude API
 
-    SPA->>N: POST /projects {title, fields, …}
-    N-->>SPA: 201 draft { id }
-    SPA->>ST: upload project-media/{uid}/{projectId}/{random}.jpg (user's token; RLS: own folder only)
-    SPA->>N: POST /projects/media { projectId, path, width, height }
-    N->>N: api.add_project_media() — path must be {uid}/{projectId}/…
-    SPA->>N: POST /projects/publish { projectId }
-    Note over SPA,ST: POST /projects/delete returns mediaPaths; the SPA deletes those files
+    Note over SPA: designer adds images → each uploads to Storage and is<br/>registered on the draft; ~2 s after the last one:
+    SPA->>DB: kanso_api('request_image_tags', {projectId, mediaIds})
+    DB->>DB: own draft? ≤ 10 untagged images? quota? budget guard?
+    DB-->>SPA: { requestId }
+    DB--)N: webhook (pg_net) { requestId } + secret header
+    N->>DB: worker: claim batch → image URLs (+ title, brief)
+    N->>C: POST /v1/messages — all images in one request (structured output)
+    N->>DB: worker: save one suggestion per image + tokens
+    loop every ~1.5 s, up to ~45 s
+        SPA->>DB: kanso_api('ai_request', {id})
+    end
+    DB-->>SPA: { status: "done", images: [{ mediaId, field, confidence, reason }] }
 ```
 
-Details and the full contract: [docs/phase-2-setup.md](phase-2-setup.md).
+If a batch can't be sent (cap or budget guard reached, Claude refused or failed), the
+images simply have no suggestion: the designer chooses each category from the list.
+Uploading and publishing never depend on n8n.
+
+### 6.3 Execution budget (n8n Cloud: 2,500 production executions a month)
+
+| Workflow | Limit | Max executions / month |
+|---|---|---|
+| AI · Instant | 30 upload batches a day overall, 10 a day per designer, ≤ 10 images per batch | ≤ 930 (however many images) |
+| Worker · Hourly | 15 runs a day | 465 |
+| Maintenance + errors | weekly + failures | ~35 |
+| **Planned maximum** | | **≤ 1,430 (57 %)** |
+| Headroom for demos, re-runs and testing | | ~1,070 |
+
+Guardrails, all enforced in Postgres so a bug in the SPA can't spend the budget:
+
+- **Batches, not images** — the browser waits ~2 s after the last image is added and
+  asks for all new images at once; one execution and one Claude call cover up to 10
+  images. (Claude's *token* cost still grows with the number of images — roughly a
+  thousand input tokens per image at ~1024 px.)
+- **Caps** — the per-designer and global daily limits above are checked before a
+  request is stored; over the limit the images get no suggestion and the designer picks
+  their categories.
+- **Budget guard** — the database counts the webhooks it has sent and the worker runs it
+  has recorded this month; above **2,000** it stops sending instant AI webhooks for the
+  rest of the month ("AI suggestions are resting until next month"). Everything else
+  keeps working.
+- **Coalescing** — at most one queued summary per designer; publishing three projects in
+  an hour costs one Claude call.
+- **Visibility** — a view `n8n_usage_this_month` shows the count without opening n8n.
+
+### 6.4 Database roles
+
+| Role | Can execute | Used by |
+|---|---|---|
+| `anon`, `authenticated` | `public.kanso_api` only (plus Storage under its policies) | The browser (supabase-js) |
+| `n8n_api` | `api.worker_dispatch` (Phase 5); `api.dispatch` until the legacy n8n API workflows are deleted | n8n's Postgres credential |
+| `postgres` | everything | migrations, the SQL editor |
+
+### 6.5 File uploads
+
+The browser uploads with the **signed-in user's own session**, straight to Storage. The
+bucket's policies only allow writes inside the user's folder (`<user id>/…`), and the
+bucket itself limits size (10 MB) and type (JPG / PNG / WebP). The path is then
+registered through `kanso_api`, so **no server ever needs the Supabase secret key**.
+
+**From Phase 5, images upload as soon as they're added** (Phases 2–4 uploaded them at
+publish), so the AI can suggest each image's category while the designer is still in
+the dialog:
+
+1. Adding the first image creates a **draft** — a draft needs no title or fields yet;
+   those are checked at publish.
+2. Each image uploads and is registered on the draft (`add_project_media`); the batch is
+   sent for tagging (§6.2).
+3. The designer confirms each suggestion or picks another category
+   (`set_media_category {mediaId, field}`) — exactly one per image.
+4. `publish_project` requires a title, at least one image, and **a confirmed category on
+   every image**; it rebuilds the project's fields from its images and recomputes the
+   breakdown and matches.
+
+```mermaid
+sequenceDiagram
+    participant SPA
+    participant DB as Supabase (kanso_api)
+    participant ST as Supabase Storage
+
+    SPA->>DB: create_project {} (draft, on the first image)
+    DB-->>SPA: 201 draft { id }
+    SPA->>ST: upload project-media/{uid}/{projectId}/{random}.jpg (user's token; RLS: own folder only)
+    SPA->>DB: add_project_media { projectId, path, width, height }
+    DB->>DB: path must be {uid}/{projectId}/…
+    SPA->>DB: request_image_tags { projectId, mediaIds } (AI · Instant, §6.2)
+    SPA->>DB: set_media_category { mediaId, field } — per image
+    SPA->>DB: publish_project { projectId, title, … } — every image confirmed
+    Note over SPA,ST: delete_project returns mediaPaths; the SPA deletes those files
+```
+
+Draft images sit in the public bucket under unguessable names (as published ones do).
+Drafts abandoned for 7 days are deleted with their images by the weekly Maintenance
+workflow. Details of the Phase 2 contract: [docs/phase-2-setup.md](phase-2-setup.md).
 
 ---
 
@@ -451,18 +506,23 @@ Details and the full contract: [docs/phase-2-setup.md](phase-2-setup.md).
 
 ### 7.1 Style breakdown (derived)
 
-For each designer, count the field tags across their **published** projects (only
-`confirmed` tags — **[Decision D4]**):
+For each designer, count the **confirmed image categories** across their **published**
+projects (Phase 5 — unconfirmed AI suggestions never count, D4):
 
 ```
-pct(f) = round( tags_in_field(f) / total_tags × 100 )
+pct(f) = images_in_field(f) / total_images × 100      (largest-remainder rounding to 100)
 ```
 
-This matches the intent of the prototype — e.g. Natwadee's 3 projects carry 6 tags
-(Packaging ×3, Branding, Typography, Illustration) → 50 / 17 / 17 / 16, exactly her seeded
-breakdown. The other designers' seeded breakdowns were hand-written and don't follow this
-formula (Pavina's 2 projects would give Branding 50 / Art Direction 25 / Typography 25,
-not 46 / 23 / 19 / 12), so regenerating them from projects will change some demo scores.
+A project with 8 packaging shots and 1 typography shot now weighs mostly packaging,
+instead of counting both fields once. Recomputed whenever a published project's images
+change category, are added or deleted, or the project is published or deleted — then the
+designer's match scores are recomputed as before (§7.3).
+
+*Phases 2–4 counted project-level tags instead* (Natwadee's 3 projects carry 6 tags →
+50 / 17 / 17 / 16). **Demo projects have no images** (gradient covers), so until they get
+sample images (**[Decision D10]**) a published project **without images** keeps counting
+its project-level tags as one image each. That keeps the demo designers' breakdowns and
+scores unchanged.
 
 ### 7.2 Match score v1 (same formula as the prototype, moved server-side)
 
@@ -478,10 +538,10 @@ overlapping fields + "N of M brief fields covered"), computed once and stored.
 ### 7.3 Where it runs
 
 The math lives in **Postgres functions** (`matching.recompute_breakdown`,
-`matching.recompute_for_designer`, `matching.recompute_for_role`). n8n **calls** them —
-it doesn't re-implement them — from the `api.*` functions that change the inputs:
+`matching.recompute_for_designer`, `matching.recompute_for_role`), called from the
+`api.*` functions that change the inputs — nothing outside Postgres re-implements them:
 
-| Event (API workflow) | Recompute |
+| Event (API endpoint) | Recompute |
 |---|---|
 | Project published / unpublished / deleted / fields confirmed | that designer's breakdown + matches |
 | Role created / fields changed / goes live | that role's matches |
@@ -509,14 +569,16 @@ Scale check: 1,000 designers × 100 live roles = 100k rows — trivial for Postg
 
 ### 8.1 Workflows
 
-| Workflow | Trigger | Sync? | Input | Output |
+| Feature | Runs in | Trigger | Input | Output |
 |---|---|---|---|---|
-| `API · POST /projects/suggest-fields` | Designer clicks "Let KANSO suggest more fields" | **Sync** — response returned to the SPA (few seconds; show a spinner) | Cover image URL + title + brief + fields already chosen | `{ suggestions: [{ field, confidence, reason }] }`, also stored in `project_fields` (`source='ai'`, `confirmed=false`) |
-| `JOB · ai.summarizeDesigner` | Started (without waiting) after publish/unpublish; debounced to ≤ 1 run/hour per designer | Async | Designer's published projects + breakdown | `designer_profiles.ai_summary` |
-| `JOB · ai.fieldDepth` (optional) | After publish | Async | Project content | `projects.field_depth` (0–100) |
+| **Image categories** | **KANSO AI · Instant** | Images uploaded in the Add project dialog → `kanso_api('request_image_tags')` (one batch of up to 10 images) → database webhook | The batch's images (public URLs) + the project's title and brief so far | One suggestion per image — `{ images: [{ mediaId, field, confidence, reason }] }` — saved on `project_media.ai_*`; the SPA polls and shows it under each image. The designer confirms it or picks another category; only confirmed categories count (D4) |
+| Image keywords | — | **Deferred** — how many keywords and what they're used for isn't designed yet | | |
+| Portfolio summary | **KANSO Worker · Hourly** | Publishing or deleting a project queues one `summarize_designer` job per designer | Headline, breakdown, published projects | `designer_profiles.ai_summary` |
+| Field depth (optional) | Worker | Queued after publish | Project content | `projects.field_depth` (0–100) |
 
-All three call one shared sub-workflow, `SUB · ai.callClaude`, so model, headers, error
-handling and logging (`ai_runs`) are defined once.
+Both workflows share one way of calling Claude (headers, structured output, refusal
+handling) and log model, prompt version and token usage to `ai_runs`. Cost and the
+n8n execution budget are capped in the database (§6.3).
 
 ### 8.2 Calling Claude from n8n
 
@@ -524,16 +586,21 @@ Use an **HTTP Request node** against the Messages API. n8n's built-in Anthropic/
 are fine for simple prompts but may not expose newer request fields (structured outputs,
 fallbacks), so the HTTP node gives full control.
 
+- **Model:** chosen in n8n — a `model` value in the workflow's Config node, filled in when
+  the workflow is set up (**[Decision D11]**), so it can change without touching the app
+  or the database.
 - **Request:** `POST https://api.anthropic.com/v1/messages`
 - **Headers:** `x-api-key` (stored as an n8n Header Auth credential), `anthropic-version: 2026-10-21`,
-  `anthropic-beta: server-side-fallback-2026-07-01`, `content-type: application/json`
-- **Body** (suggest-fields, illustrative):
+  `content-type: application/json`; plus `anthropic-beta: server-side-fallback-2026-07-01`
+  with `"fallbacks": "default"` in the body **if the chosen model supports server-side
+  fallbacks** (it re-runs a refused request on another model instead of failing).
+- **Body** (image categories for one batch, illustrative — one image block per image,
+  each preceded by a text block naming its `mediaId`):
 
 ```json
 {
-  "model": "claude-opus-5-5",
-  "max_tokens": 2048,
-  "fallbacks": "default",
+  "model": "{{ $('Config').item.json.model }}",
+  "max_tokens": 4096,
   "output_config": {
     "effort": "low",
     "format": {
@@ -541,21 +608,22 @@ fallbacks), so the HTTP node gives full control.
       "schema": {
         "type": "object",
         "properties": {
-          "suggestions": {
+          "images": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
+                "mediaId": { "type": "string" },
                 "field": { "type": "string", "enum": ["branding", "packaging", "ui-ux", "illustration", "motion", "editorial", "social", "3d", "typography", "art-direction"] },
                 "confidence": { "type": "number" },
                 "reason": { "type": "string" }
               },
-              "required": ["field", "confidence", "reason"],
+              "required": ["mediaId", "field", "confidence", "reason"],
               "additionalProperties": false
             }
           }
         },
-        "required": ["suggestions"],
+        "required": ["images"],
         "additionalProperties": false
       }
     }
@@ -563,21 +631,28 @@ fallbacks), so the HTTP node gives full control.
   "messages": [{
     "role": "user",
     "content": [
-      { "type": "image", "source": { "type": "url", "url": "{{ $json.coverPublicUrl }}" } },
-      { "type": "text", "text": "Title: {{ $json.title }}\nBrief: {{ $json.description }}\nAlready tagged: {{ $json.fields }}\nSuggest which of the allowed creative fields this project also belongs to." }
+      { "type": "text", "text": "Image mediaId=7f3e…" },
+      { "type": "image", "source": { "type": "url", "url": "https://…/project-media/<uid>/<project>/a1b2.jpg" } },
+      { "type": "text", "text": "Image mediaId=9c41…" },
+      { "type": "image", "source": { "type": "url", "url": "https://…/project-media/<uid>/<project>/c3d4.jpg" } },
+      { "type": "text", "text": "Project title: … Brief: …\nFor each image, choose the ONE creative field it best shows. Return one entry per mediaId." }
     ]
   }]
 }
 ```
 
-Handling the response (Code node in `SUB · ai.callClaude`):
+Handling the response (Code node in the workflow):
 
-1. If `stop_reason` is `"refusal"`, record `ai_runs.status = 'refused'` and return a
-   friendly "couldn't suggest fields" result — don't read `content`.
+1. If `stop_reason` is `"refusal"`, record `ai_runs.status = 'refused'` and leave those
+   images without a suggestion — don't read `content`.
 2. Find the block whose `type` is `"text"` (don't assume `content[0]`: the response can
    also contain other block types such as thinking blocks) and `JSON.parse` its `text`.
-3. Log `model`, prompt version and `usage` tokens to `ai_runs`.
-4. On HTTP `429` / `5xx`, use the HTTP node's retry-on-fail setting with backoff.
+3. Keep only entries whose `mediaId` belongs to the batch (one per image); the database
+   checks this again when saving. Structured outputs can't bound numbers, so the
+   database clamps `confidence` to 0–1.
+4. Log `model`, prompt version and `usage` tokens to `ai_runs`.
+5. On HTTP `429` / `5xx`, use the HTTP node's retry-on-fail setting with backoff; if it
+   still fails, mark the request `failed` (the designer picks categories by hand).
 
 Other rules:
 
@@ -586,9 +661,9 @@ Other rules:
 - Keep prompts in the workflow (or a `prompts` table) with a `prompt_version` so changes are
   traceable.
 - **Human in the loop:** AI suggestions are only suggestions until the designer confirms
-  them. "Categorised by KANSO" in the UI shows confirmed tags only.
-- **Cost control:** AI runs only on explicit actions (suggest, publish), never on page views;
-  rate-limit `suggest-fields` per user (e.g. 20/day).
+  them; every image needs a confirmed category before publishing.
+- **Cost control:** AI runs only when images are uploaded (and for queued summaries),
+  never on page views; batches, daily caps and the budget guard are in §6.3.
 
 ---
 
@@ -601,54 +676,62 @@ sequenceDiagram
     actor U as User
     participant SPA
     participant Auth as Supabase Auth
-    participant N as n8n
-    participant DB
+    participant DB as Supabase (kanso_api)
 
     U->>SPA: Sign up (email or Google)
     SPA->>Auth: signUp()
     Auth-->>SPA: session (JWT)
-    SPA->>N: GET /me (Bearer JWT)
-    N->>DB: api.get_me(user_id) — creates empty profile if missing
-    N-->>SPA: { profile, designer: null, companies: [] }
+    SPA->>DB: get_me (user's JWT)
+    DB->>DB: api.get_me(auth.uid()) — creates empty profile if missing
+    DB-->>SPA: { profile, designer: null, companies: [] }
     SPA->>U: /onboarding — "I'm a designer" / "I'm hiring" / both
     alt Designer
-        SPA->>N: POST /onboarding/designer {headline, field, location, rate}
-        N->>DB: api.create_designer_profile(user_id, …)
+        SPA->>DB: create_designer_profile {headline, field, location, rate}
         SPA->>U: redirect /portfolio
     else Recruiter
-        SPA->>N: POST /onboarding/company {name, location}
-        N->>DB: api.create_company(user_id, …) — caller becomes owner
+        SPA->>DB: create_company {name, location} — caller becomes owner
         SPA->>U: redirect /dashboard
     end
 ```
 
-### 9.2 Publish a project → AI suggestions → matching
+### 9.2 Upload images → AI categories → confirm → publish → matching
 
 ```mermaid
 sequenceDiagram
     actor D as Designer
     participant SPA
-    participant N as n8n
+    participant DB as Supabase (kanso_api)
     participant ST as Storage
-    participant DB
+    participant N as n8n
     participant AI as Claude API
 
-    D->>SPA: Fill AddProjectModal
-    SPA->>N: POST /projects (draft)
-    N->>DB: api.create_project(user_id, …)
-    SPA->>ST: upload media (user's token, own folder)
-    SPA->>N: POST /projects/media {projectId, path}
-    D->>SPA: "Let KANSO suggest more fields"
-    SPA->>N: POST /projects/suggest-fields {projectId}
-    N->>AI: image + brief → JSON suggestions
-    N->>DB: store suggestions (unconfirmed) + ai_runs
-    N-->>SPA: { suggestions }
-    D->>SPA: confirm some, click Publish
-    SPA->>N: POST /projects/publish {projectId, confirmedFields}
-    N->>DB: api.publish_project → recompute breakdown + matches
-    N--)N: start JOB · ai.summarizeDesigner (no wait)
-    N-->>SPA: 200 published
+    D->>SPA: Open Add project, add images
+    SPA->>DB: create_project {} (draft, on the first image)
+    SPA->>ST: upload each image (user's token, own folder)
+    SPA->>DB: add_project_media {projectId, path} — per image
+    SPA->>DB: request_image_tags {projectId, mediaIds} — one batch, quota checked
+    DB--)N: webhook (AI · Instant)
+    N->>AI: all images in one request → one category per image
+    N->>DB: save suggestions on each image + ai_runs
+    SPA->>DB: poll ai_request → suggestion under each image
+    D->>SPA: confirm each suggestion or pick another category
+    SPA->>DB: set_media_category {mediaId, field} — per image
+    D->>SPA: title, brief, Publish
+    SPA->>DB: publish_project — every image confirmed? → project fields from images,<br/>recompute breakdown + matches, queue one summary job
+    DB-->>SPA: 200 published
+    N->>DB: Worker · Hourly: claim summary jobs → Claude → designer_profiles.ai_summary
 ```
+
+### 9.2b Discover by creative field
+
+- **All work** — project cards, newest first, as today.
+- **A field chip (e.g. Packaging)** — **every published image whose confirmed category is
+  Packaging**, newest first, from all designers; each image card shows its designer and
+  opens its project. The feed endpoint gains an image mode for this
+  (`feed {field, mode: 'images'}` returning images with their project and designer;
+  keyset-paginated like the project feed).
+- Demo projects have no images, so they appear under **All work** only until they get
+  sample images (D10).
 
 ### 9.3 Post a role → screening
 
@@ -656,16 +739,13 @@ sequenceDiagram
 sequenceDiagram
     actor R as Recruiter
     participant SPA
-    participant N as n8n
-    participant DB
+    participant DB as Supabase (kanso_api)
 
     R->>SPA: Fill PostRoleModal (fields, salary, brief)
-    SPA->>N: POST /roles
-    N->>DB: api.create_role(user_id, …) — checks company membership, recomputes matches
-    N-->>SPA: { role }
-    SPA->>N: GET /dashboard?roleId=…
-    N->>DB: api.dashboard(user_id, role_id)
-    N-->>SPA: stats + top matches + funnel
+    SPA->>DB: create_role — checks company membership, scores every designer
+    DB-->>SPA: { role }
+    SPA->>DB: dashboard {roleId}
+    DB-->>SPA: stats + top matches + funnel
 ```
 
 ### 9.4 Apply and shortlist
@@ -675,32 +755,31 @@ sequenceDiagram
   events, shown as a timeline in the designer's Applications tab.
 - **Save:** `POST /roles/save` / `POST /roles/unsave`.
 - **Shortlist:** `POST /shortlists` / `POST /shortlists/remove`. "Suggested by KANSO" = `source='suggested'`,
-  optionally created for `strong` matches by a background job. **[Decision D5]**: is a
-  designer notified when shortlisted?
+  optionally created for `strong` matches by a background job. Shortlists stay private
+  to the company (D5, decided in Phase 4).
 
 ---
 
-## 10. API contract (n8n webhooks)
+## 10. API contract (`kanso_api` endpoints)
 
 ### 10.1 Conventions
 
-- Base: `https://<n8n-host>/webhook/api/v1`
-- Auth: `Authorization: Bearer <supabase access token>` on every endpoint except public ones.
-- JSON in, JSON out. Success: `{ "data": … }`. Failure: `{ "error": { "code": "forbidden", "message": "…" } }`.
+- Call: `supabase.rpc('kanso_api', { p_endpoint: 'apply_to_role', p_input: { roleId } })`.
+  supabase-js sends the user's session token; signed out, only public endpoints answer.
+- Every call returns an envelope `{ "status": 201, "body": { "data": … } }` or
+  `{ "status": 409, "body": { "error": { "code": "already_applied", "message": "…" } } }`.
+  The SPA unwraps it in one place (`src/api/rpcClient.ts`).
 - Status codes: `200/201` ok · `400` validation · `401` not logged in · `403` not allowed ·
   `404` not found · `409` conflict (e.g. already applied) · `429` rate limited · `500` error.
-- Lists: `?limit=` + cursor (`?cursor=`) pagination; response includes `nextCursor`.
-- Each endpoint has a zod schema in `src/shared/api/contract.ts` and a request in the API
-  test collection (§12).
+- Lists: `limit` + cursor pagination where needed; the response includes `nextCursor`.
+- Ids always go in the input (`{ "projectId": … }`), never in a name or path.
 
 ### 10.2 Endpoints
 
-**Paths are fixed; ids never go in the path.** An n8n webhook whose path has a
-route parameter (`/projects/:id/publish`) is registered as
-`/webhook/<webhook uuid>/projects/:id/publish`, so the clean URL returns 404
-(found in Phase 2). Ids go in the JSON body for writes (`{ "projectId": … }`)
-and in the query string for reads (`?id=…`). Writes use `POST` with a verb path
-(`/projects/delete`) instead of `PATCH`/`DELETE` on an id path.
+The SPA still names each call by a REST-style path (below); `rpcClient.ts` maps it to the
+endpoint name passed to `kanso_api`. The same paths were n8n webhook paths in Phases 1–4
+(**fixed paths, ids in the body or query** — n8n prefixes paths that contain `:id` with an
+internal UUID, so the clean URL returned 404).
 
 | Method & path | SQL function | Screen |
 |---|---|---|
@@ -710,13 +789,14 @@ and in the query string for reads (`?id=…`). Writes use `POST` with a verb pat
 | `POST /onboarding/company` | `api.create_company` | onboarding |
 | `PATCH /me` · `PATCH /me/designer-profile` | `api.update_profile` · `api.update_designer_profile` | My Profile |
 | **Portfolio & Discover** | | |
-| `GET /feed?field=&cursor=` | `api.feed` | Discover |
+| `GET /feed?field=&cursor=` (Phase 5: `mode=images` with a field → images in that category) | `api.feed` | Discover |
 | `GET /projects/one?id=` | `api.get_project` | ProjectModal |
 | `GET /me/projects` | `api.my_projects` | My Portfolio, Profile |
 | `POST /projects` · `POST /projects/update` · `POST /projects/delete` | `api.create_project` · `api.update_project` · `api.delete_project` | AddProjectModal |
 | (browser → Storage directly, §6.5) | — | uploads |
 | `POST /projects/media` | `api.add_project_media` | uploads |
-| `POST /projects/suggest-fields` | — (Claude) + `api.store_field_suggestions` | AddProjectModal |
+| `POST /projects/tag-images` · `GET /ai/request?id=` (Phase 5) | `api.request_image_tags` (→ n8n AI · Instant) · `api.ai_request` | AddProjectModal |
+| `POST /media/category` (Phase 5) | `api.set_media_category` | AddProjectModal, My Portfolio |
 | `POST /projects/publish` | `api.publish_project` | AddProjectModal |
 | `GET /designers/one?id=` | `api.get_designer` | CandidateModal, public profile |
 | **Designer hiring** | | |
@@ -752,25 +832,31 @@ and in the query string for reads (`?id=…`). Writes use `POST` with a verb pat
 | `shortlists` | company members | company members |
 | `saved_roles` | owner | owner |
 
-### 11.2 n8n-specific measures
+### 11.2 Supabase and n8n measures
 
-- **Secrets** (Supabase service-role key, Postgres password, Claude API key) only in n8n
-  credentials; set a strong `N8N_ENCRYPTION_KEY`; never paste keys into node parameters.
-- **Least-privilege DB role** for n8n: `EXECUTE` on `api` schema only, no direct table
-  access, not the `postgres` superuser.
-- **CORS**: restrict each webhook's allowed origins to the KANSO domains.
-- **Rate limiting**: put n8n behind a reverse proxy / Cloudflare with per-IP limits; add
-  per-user limits for AI endpoints in SQL (`ai_runs` count).
-- **n8n editor** protected (owner account + 2FA), not exposed on the same hostname as
-  webhooks if possible.
-- **Don't leak internals**: `errors.respond` returns generic messages; details go to logs.
+| Secret | Lives in | Never in |
+|---|---|---|
+| Claude API key | n8n credential | the browser, git, Supabase |
+| n8n webhook URL + shared secret | Supabase Vault (read by the trigger function) and an n8n Header Auth credential | the browser |
+| `n8n_api` Postgres password | n8n credential | anywhere else |
+| Supabase service-role key | nowhere — not needed (uploads use the user's session) | — |
+| In the browser | the publishable (anon) key and the user's own session token | — |
+
+- **One door for the browser:** `kanso_api` is the only function `anon`/`authenticated`
+  may execute; the `api` and `matching` schemas aren't exposed.
+- **Least-privilege worker role:** `n8n_api` can execute `api.worker_dispatch` only — no
+  tables, not the user endpoints (after the legacy workflows are deleted).
+- **n8n is not public:** AI workflows are reached only by the database webhook (secret
+  header) or a schedule, so no one can spend the execution budget from outside.
+- **Quotas in SQL:** per-user and global daily caps and the monthly budget guard (§6.3).
+- **n8n editor** protected (owner account + 2FA); set a strong `N8N_ENCRYPTION_KEY`.
 
 ### 11.3 Other measures
 
 - Storage: `project-media` is **public-read** (the UI already warns "anyone with the link
-  can open them"); uploads only via signed URLs to `{user_id}/…` paths; size and MIME limits
-  checked in n8n before signing.
-- Validate input in n8n and again with constraints/checks in Postgres.
+  can open them"); uploads go straight from the browser to the user's own `{user_id}/…`
+  folder (storage policies); the bucket enforces size and type limits.
+- Validate input in the SPA and again in the `api.*` functions and table constraints.
 - **Thailand PDPA** (Personal Data Protection Act B.E. 2562): privacy notice and consent at
   sign-up, ability to export and delete one's data (both can be n8n workflows), data
   minimisation, stated retention period. Disclose that portfolio content is processed by an
@@ -785,7 +871,7 @@ and in the query string for reads (`?id=…`). Writes use `POST` with a verb pat
 | Unit | Vitest | match tier/label helpers, formatters, zod schemas |
 | Component | React Testing Library | cards, modals, forms, empty states |
 | Database | `supabase test db` (pgTAP) | every `api.*` function: happy path **and** forbidden cases; matching functions |
-| API | Bruno or Postman collection (committed to git) | every n8n endpoint against the dev instance: status codes, envelope, auth failures |
+| Live | `npm run check:live` (`scripts/check-live.js`) | the real Supabase project: `kanso_api` signed out / in, envelope, auth failures, the portfolio and pipeline paths with a test account |
 | End-to-end | Playwright | sign-up → publish project → recruiter sees match → apply → shortlist |
 | Static | ESLint, Prettier, `tsc --noEmit` | on every PR |
 
@@ -797,16 +883,16 @@ and in the query string for reads (`?id=…`). Writes use `POST` with a verb pat
 
 | Environment | Front end | n8n | Supabase |
 |---|---|---|---|
-| Local | `npm run dev` (port 5180) | Docker (`n8nio/n8n`) | `supabase start` (Docker) + `seed.sql` |
-| Staging | Preview deploy per PR | n8n staging instance | Supabase project "kanso-staging" |
-| Production | Main branch deploy | n8n production instance | Supabase project "kanso-prod" |
+| Local | `npm run dev` (port 5180); `VITE_API_MODE=mock` needs no backend | shared n8n Cloud workspace (only AI and jobs use it) | the dev Supabase project; DB tests run in PGlite (`npm test`) |
+| Staging | Preview deploy per PR | same n8n Cloud workspace, staging workflows inactive by default | Supabase project "kanso-staging" |
+| Production | Main branch deploy | n8n Cloud (2,500 executions a month) | Supabase project "kanso-prod" |
 
-### 13.2 Hosting n8n **[Decision N1]**
+### 13.2 Hosting n8n **[Decision N1 — decided: n8n Cloud, 2,500 executions a month]**
 
 | Option | Notes |
 |---|---|
-| **Self-hosted (recommended)** — Docker on Railway / Render / a small VPS, with its own Postgres for n8n's internal data | No per-execution billing — important because every website request is an execution; you manage updates and backups |
-| n8n Cloud | Zero ops; check the plan's monthly execution limit against expected API traffic |
+| **n8n Cloud (in use)** | Zero ops. Fits because website traffic no longer runs through n8n (§3.3); n8n's use is capped at ~1,430 executions a month (§6.3) |
+| Self-hosted (fallback) | No execution limit; you manage updates, backups and security. Worth it only if AI or email volume outgrows the plan |
 
 ### 13.3 Version control for workflows
 
@@ -834,9 +920,10 @@ docs/
 
 | Where | Variables |
 |---|---|
-| SPA (`.env`, public) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_BASE_URL` |
-| n8n credentials | Postgres (n8n DB role), Supabase service-role key (Storage), Anthropic API key (Header Auth) |
-| n8n environment | `N8N_ENCRYPTION_KEY`, `WEBHOOK_URL`, `SUPABASE_URL`, allowed CORS origins |
+| SPA (`.env`, public) | `VITE_API_MODE=supabase`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (legacy `http` mode also `VITE_API_BASE_URL`) |
+| Supabase Vault | n8n AI webhook URL + shared secret (Phase 5) |
+| n8n credentials | Postgres (`n8n_api` role), Anthropic API key (Header Auth), webhook secret (Header Auth) |
+| n8n environment | `N8N_ENCRYPTION_KEY` |
 
 - SPA hosting must rewrite all paths to `index.html` (required by `BrowserRouter`).
 - CI (GitHub Actions): lint → typecheck → unit tests → build; SQL tests against a local
@@ -851,7 +938,7 @@ docs/
 | Localisation | All UI strings in `th.json` / `en.json`; field labels from the `fields` table |
 | Accessibility | Keyboard-operable modals and toggles, focus trap, labelled inputs, contrast checks on tier colours |
 | Responsiveness | Sidebar collapses to a drawer below `lg` (currently fixed 256px) |
-| Observability | n8n execution log + Error Workflow (alerts to email/LINE/Discord); Sentry on the SPA; `ai_runs` for AI cost |
+| Observability | `n8n_usage_this_month` view + n8n execution log + Error Workflow (alerts to email/LINE/Discord); Supabase logs; Sentry on the SPA; `ai_runs` for AI cost |
 
 ---
 
@@ -860,13 +947,14 @@ docs/
 | Phase | Deliverable | Key work |
 |---|---|---|
 | **0. Foundations** ✅ | Clean base | Install Git + Node; init repo; ESLint/Prettier; TypeScript setup; fix modal bug and seed inconsistencies; add `apiClient` + hooks over a mock backend that reads `seed.js` |
-| **1. Platform + accounts** | Real login | Supabase project + schema; n8n instance; `SUB · auth.verify`, `SUB · errors.respond`; `GET /me`, onboarding endpoints; route guards |
-| **2. Portfolio** | Persistent work | Projects + images (direct uploads with storage policies) + style breakdown + public feed + demo accounts; My Portfolio, Profile, Discover via n8n — see [phase-2-setup.md](phase-2-setup.md) |
-| **3. Roles & matching** | Core value | Roles endpoints; `matching.*` SQL functions; Find Jobs, Dashboard, Search Talent, My Roles; demo roles — see [phase-3-setup.md](phase-3-setup.md) |
-| **4. Pipeline** | Hiring loop | Applications (optional note, withdraw, status timeline), saved roles, private shortlists, recruiter Applicants page — see [phase-4-setup.md](phase-4-setup.md) |
-| **5. AI** | "KANSO does the matching" | `SUB · ai.callClaude`, suggest-fields, summarize job, `ai_runs` |
-| **6. Social** | Engagement | Appreciations, views, follows, notifications |
-| **7. Hardening** | Launch-ready | PDPA flows, rate limits, i18n, responsive sidebar, E2E tests, production deploy |
+| **1. Platform + accounts** ✅ | Real login | Supabase project + schema; `GET /me`, onboarding endpoints; route guards |
+| **2. Portfolio** ✅ | Persistent work | Projects + images (direct uploads with storage policies) + style breakdown + public feed + demo accounts; My Portfolio, Profile, Discover — see [phase-2-setup.md](phase-2-setup.md) |
+| **3. Roles & matching** ✅ | Core value | Roles endpoints; `matching.*` SQL functions; Find Jobs, Dashboard, Search Talent, My Roles; demo roles — see [phase-3-setup.md](phase-3-setup.md) |
+| **4. Pipeline** ✅ | Hiring loop | Applications (optional note, withdraw, status timeline), saved roles, private shortlists, recruiter Applicants page — see [phase-4-setup.md](phase-4-setup.md) |
+| **4.5 Direct data path** | Fit the 2,500-execution plan | `kanso_api` RPC entry point; SPA talks to Supabase directly (`VITE_API_MODE=supabase`); `check:live` against Supabase; switch off the four n8n API workflows — see [phase-4-5-setup.md](phase-4-5-setup.md) |
+| **5. AI** | "KANSO does the matching" | **Per-image categories** (one per image, confirmed before publish; project fields and the style breakdown derived from them); images upload into a draft as they're added; `ai_requests` + `jobs` queue, quotas and budget guard, `api.worker_dispatch`; n8n **AI · Instant** (a category for each uploaded image, one execution per batch) + **Worker · Hourly** (portfolio summaries) + **Maintenance**; image mode in Discover; `ai_runs` |
+| **6. Social** | Engagement | Appreciations, views, follows; notification emails sent by the hourly Worker |
+| **7. Hardening** | Launch-ready | PDPA flows, i18n, responsive sidebar, E2E tests, production deploy; delete the legacy n8n API workflows and `http` mode |
 
 ---
 
@@ -874,17 +962,22 @@ docs/
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
-| ~~D1~~ | Backend approach | **Decided: n8n + Supabase** | — |
-| N1 | n8n hosting | Self-hosted · n8n Cloud | Self-hosted (no per-execution billing) |
-| N2 | Public reads direct from Supabase? | All via n8n · public reads direct with RLS | All via n8n for MVP; revisit if latency/executions hurt |
-| N3 | JWT verification in n8n | Call Supabase `/auth/v1/user` · verify signature in n8n | Call Supabase first; optimise later |
-| N4 | Match recomputation trigger | Called from `api.*` functions + nightly job · Postgres triggers | Called from `api.*` + nightly job |
-| N5 | DB access node | Postgres node + `api.*` functions · Supabase node per table | Postgres node + functions |
+| ~~D1~~ | Backend approach | **Decided: Supabase for the data path, n8n for automation (v0.3)** | — |
+| ~~N1~~ | n8n hosting | **Decided: n8n Cloud, 2,500 executions a month** (§13.2) | — |
+| ~~N2~~ | Reads and writes direct from Supabase? | **Decided (v0.3): all of them**, through `kanso_api` — browsing costs no executions | — |
+| ~~N3~~ | JWT verification in n8n | **No longer needed** — Supabase verifies the JWT for `kanso_api`; n8n is reached only by the database or a schedule | — |
+| N4 | Match recomputation trigger | Called from `api.*` functions + nightly job · Postgres triggers | Called from `api.*` + nightly pg_cron check |
+| N5 | DB access from n8n | Postgres node + `api.worker_dispatch` · Supabase node per table | Postgres node + `api.worker_dispatch` |
+| N6 | n8n budget numbers | Daily AI caps, worker hours, budget-guard threshold (§6.3) | Start with 30/day overall, 10/day per designer, hourly 08:00–22:00, guard at 2,000; tune from `n8n_usage_this_month` |
 | D2 | TypeScript migration | Now (Phase 0) · later · never | Now, gradually |
 | D3 | Are portfolios visible without logging in? | Public · logged-in only | Public (shareable links help designers) |
-| D4 | Do unconfirmed AI tags count toward matching? | Yes · only after confirmation | Only after confirmation |
+| ~~D4~~ | Do unconfirmed AI tags count toward matching? | **Decided: only after confirmation** — and every image needs a confirmed category before publishing | — |
 | ~~D5~~ | Are designers told when shortlisted? | **Decided (Phase 4): no** — shortlists are private to the company; designers follow their application status instead | — |
 | D6 | Embeddings provider for matching v2 | Voyage AI · OpenAI · open-source model | Defer until v1 is live |
 | D7 | Can one account be both designer and recruiter? | Yes (as prototype) · separate accounts | Yes — keep the view switch |
 | D8 | Front-end hosting | Vercel · Netlify · Cloudflare Pages | Any with PR previews |
 | D9 | Messaging | In-app · email hand-off · defer | Email hand-off for MVP |
+| D10 | Demo projects in the image era | Upload sample images to the demo projects · keep them image-less (project-level tags, All work only) | Sample images, so the image feed and per-image breakdowns cover the demo too |
+| D11 | Claude model for image categories and summaries | Set in the n8n Config node | **Owner decides in n8n** — the design doesn't depend on it |
+| D12 | Categories per image | Exactly one · one main + extras | **Exactly one** (Phase 5) — revisit if images often show several fields |
+| D13 | Image keywords | How many per image; shown only, or saved and searchable | **Deferred** — designed later |

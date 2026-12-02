@@ -1,7 +1,9 @@
-// KansoApi over HTTP — maps each operation to its n8n webhook endpoint
-// (docs/ARCHITECTURE.md §10, docs/phase-1-setup.md … phase-3-setup.md).
-// With VITE_API_MODE=http only the operations listed in LIVE_OPERATIONS
-// (src/api/index.ts) use it; the rest stay mocked until their phase.
+// KansoApi over the backend API — names each operation by its REST-style path
+// and maps the wire shapes to the UI's types (docs/ARCHITECTURE.md §10).
+// The `client` decides how the path is sent:
+//   VITE_API_MODE=supabase → rpcClient.ts: the kanso_api RPC (no n8n)
+//   VITE_API_MODE=http     → apiClient.ts: the legacy n8n webhooks, limited to
+//                            LIVE_OPERATIONS (src/api/index.ts)
 
 import { DEFAULT_COVER } from "../lib/covers.ts";
 import type { ApiClient } from "./apiClient.ts";
@@ -20,7 +22,7 @@ import type {
   UploadedImage,
 } from "./types.ts";
 
-// ── Wire shapes (what n8n returns) ─────────────────────────────────────────
+// ── Wire shapes (what kanso_api / api.dispatch returns) ────────────────────
 
 interface WireFeedItem {
   id: string;
