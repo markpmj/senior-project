@@ -33,7 +33,7 @@ export default function CandidateModal({ candidate, roleId, onClose }) {
         className="h-44 w-full rounded-t-[20px]"
       />
       <div className="px-8 pb-8">
-        <div className="-mt-10 flex items-end justify-between">
+        <div className="relative -mt-10 flex items-end justify-between">
           <Avatar
             initials={designer.initials}
             seed={designer.id}
