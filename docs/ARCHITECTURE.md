@@ -1,4 +1,4 @@
-# KANSO — Target Architecture (v0.3)
+# KANSO — Target Architecture (v0.3.1)
 
 > Status: **draft for discussion**. Items marked **[Decision]** are open choices — see
 > [§15 Open decisions](#15-open-decisions). Diagrams are Mermaid and render on GitHub.
@@ -9,6 +9,12 @@
 > **n8n** is kept for automation that needs the outside world — Claude now, email later —
 > and is only ever started by the database or a schedule, never by the browser
 > (§3, §6). Phases 1–4 originally ran through four n8n API workflows; Phase 4.5 retires them.
+>
+> **v0.3.1 change — AI portfolio summaries hidden; hourly Worker moved to Phase 6.** The
+> summary box is removed from the Candidate modal and summaries won't be built in Phase 5
+> (the `ai_summary` column and API field stay, unused). With nothing left for it to do,
+> **KANSO Worker · Hourly** is not built in Phase 5; Phase 5 runs AI · Instant,
+> Maintenance · Weekly and Errors only (§6.2, §6.3, D14, D15).
 >
 > v0.2 made n8n the backend API with Supabase behind it.
 
@@ -28,7 +34,8 @@ to turn that prototype into a working product.
 3. Recruiters create companies and post roles (briefs).
 4. Every designer is scored against every live role, with a plain-language explanation.
 5. Designers apply to / save roles; recruiters shortlist candidates; both see a pipeline.
-6. AI assists with field tagging, the style breakdown, and portfolio summaries.
+6. AI assists with field tagging and the style breakdown. (Portfolio summaries are
+   deferred — D14.)
 7. Thai + English UI.
 
 ### Non-goals (for MVP — later phases)
@@ -89,7 +96,7 @@ flowchart LR
 
     subgraph N8N["n8n (automation only — not reachable from the browser)"]
         AI["KANSO AI · Instant"]
-        WK["KANSO Worker · Hourly"]
+        WK["KANSO Worker · Hourly<br/>(Phase 6 — email)"]
         MT["KANSO Maintenance · Weekly"]
     end
 
@@ -105,7 +112,6 @@ flowchart LR
     DB -->|"④ new AI request → webhook (pg_net, secret header)"| AI
     WK -->|"⑤ hourly: claim queued jobs"| DB
     AI --> CLAUDE
-    WK --> CLAUDE
     AI -->|"write result (worker role)"| DB
     MT --> ST
 ```
@@ -118,8 +124,8 @@ flowchart LR
 | ② SPA → `kanso_api` (Supabase RPC) | **All business reads and writes** | One entry point in front of the `api.*` SQL functions; Supabase verifies the JWT and the function gets the caller's id from it. **Costs no n8n executions** (§6.1) |
 | ③ SPA → Supabase Storage | Upload images | The browser uploads with the user's own session into their own folder (storage policies), then registers the path through `kanso_api` (§6.5) |
 | ④ Postgres → n8n | AI work a user is waiting for (a category for each uploaded image) | The database checks quotas first, then calls a secret n8n webhook — one execution per upload batch, never one per image or click (§6.2) |
-| ⑤ n8n schedule → Postgres | Everything that can wait (AI summaries, emails, retries) | One execution per run handles the whole queue (§6.2) |
-| n8n → Claude API | AI tagging and summaries | The API key stays inside n8n credentials, never in the browser |
+| ⑤ n8n schedule → Postgres | Everything that can wait — notification emails (**Phase 6**; not built in Phase 5) | One execution per run handles the whole queue (§6.2) |
+| n8n → Claude API | AI image categories | The API key stays inside n8n credentials, never in the browser |
 
 ### 3.3 Why this split — the n8n execution budget
 
@@ -277,7 +283,7 @@ erDiagram
 | Table | Columns |
 |---|---|
 | `profiles` | `id` pk/fk → `auth.users`, `display_name`, `display_name_en`, `initials`, `avatar_path`, `location`, `languages text[]`, `active_view` (`designer`\|`recruiter`), `locale` (`th`\|`en`) |
-| `designer_profiles` | `user_id` pk/fk, `headline`, `primary_field` fk, `rate_per_day int`, `open_to_work bool`, `bio`, `ai_summary`, `ai_summary_updated_at`, `cover_path` |
+| `designer_profiles` | `user_id` pk/fk, `headline`, `primary_field` fk, `rate_per_day int`, `open_to_work bool`, `bio`, `ai_summary`, `ai_summary_updated_at` (kept but unused — summaries deferred, D14), `cover_path` |
 | `companies` | `id` pk, `name`, `initials`, `logo_path`, `location`, `website` |
 | `company_members` | `company_id` fk, `user_id` fk, `member_role` (`owner`\|`member`) — pk (company_id, user_id) |
 
@@ -318,9 +324,9 @@ images. Per-image **keywords** are deferred until their design is settled.
 
 | Table | Columns |
 |---|---|
-| `ai_requests` | `id` pk, `user_id` fk, `kind` (`tag_images`), `project_id`, `media_ids uuid[]` (≤ 10), `status` (`queued`\|`running`\|`done`\|`failed`\|`skipped`), `sent_via` (`webhook`\|`worker`), `created_at`, `finished_at` — one row per upload batch; quotas and the budget guard count these |
-| `jobs` | `id` pk, `kind` (`summarize_designer`\|…), `subject_id`, `status`, `attempts`, `run_after`, `created_at` — the hourly worker's queue; at most one queued job per kind and subject |
-| `ai_runs` | `id` pk, `kind` (`tag_images`\|`summarize_designer`\|…), `subject_id`, `model`, `prompt_version`, `status` (`ok`\|`refused`\|`error`), `input_tokens`, `output_tokens`, `n8n_execution_id`, `created_at` — traceability and cost tracking |
+| `ai_requests` | `id` pk, `user_id` fk, `kind` (`tag_images`), `project_id`, `media_ids uuid[]` (≤ 10), `status` (`queued`\|`running`\|`done`\|`failed`\|`skipped`), `sent_via` (`webhook`; `worker` only if a Phase 6 Worker ever retries batches), `created_at`, `finished_at` — one row per upload batch; quotas and the budget guard count these |
+| `jobs` | `id` pk, `kind` (e.g. notification emails), `subject_id`, `status`, `attempts`, `run_after`, `created_at` — the hourly worker's queue; at most one queued job per kind and subject. **Phase 6** — only if emails go through the n8n Worker (D15) |
+| `ai_runs` | `id` pk, `kind` (`tag_images`\|…), `subject_id`, `model`, `prompt_version`, `status` (`ok`\|`refused`\|`error`), `input_tokens`, `output_tokens`, `n8n_execution_id`, `created_at` — traceability and cost tracking |
 
 **Social (Phase 6)**
 
@@ -391,9 +397,15 @@ Postgres role.
 | Workflow | Trigger | Does | Executions |
 |---|---|---|---|
 | **KANSO AI · Instant** | Database webhook on a new `ai_requests` row (quota already checked) | **Image categories** while the designer is uploading: claim the batch → **one** Claude call with all its images → save one suggestion per image. The browser polls through `kanso_api` (free) | 1 per **upload batch** (≤ 10 images) |
-| **KANSO Worker · Hourly** | Schedule, hourly 08:00–22:00 Asia/Bangkok | Works through the `jobs` queue in one run: AI portfolio summaries (at most one queued per designer), image batches that missed the instant path, later notification emails | 1 per run |
 | **KANSO Maintenance · Weekly** | Schedule, weekly | Deletes drafts abandoned for 7 days and their images, images no project references, old AI request data | 1 per run |
-| **KANSO Errors** | n8n Error Workflow of the three above | Logs failures (and later alerts) | rare |
+| **KANSO Errors** | n8n Error Workflow of the workflows above | Logs failures (and later alerts) | rare |
+| ~~KANSO Worker · Hourly~~ | **Not built in Phase 5** — revisit in Phase 6 (D15) | Was planned to work through a `jobs` queue: portfolio summaries (deferred, D14), image batches that missed the instant path, notification emails | — |
+
+**Why there is no hourly Worker in Phase 5.** Its main job was portfolio summaries, which
+are deferred. Image batches that miss the instant path don't need a retry: the designer
+picks those categories by hand (below), and pg_cron expires stale `ai_requests`. Field
+depth is deferred with summaries. Notification emails don't arrive until Phase 6, and
+they may not need n8n at all — see D15.
 
 Database-only chores — the nightly match-score consistency check, expiring stale
 `ai_requests` — run on **pg_cron** inside Supabase and cost no executions.
@@ -428,10 +440,10 @@ Uploading and publishing never depend on n8n.
 | Workflow | Limit | Max executions / month |
 |---|---|---|
 | AI · Instant | 30 upload batches a day overall, 10 a day per designer, ≤ 10 images per batch | ≤ 930 (however many images) |
-| Worker · Hourly | 15 runs a day | 465 |
 | Maintenance + errors | weekly + failures | ~35 |
-| **Planned maximum** | | **≤ 1,430 (57 %)** |
-| Headroom for demos, re-runs and testing | | ~1,070 |
+| **Planned maximum (Phase 5)** | | **≤ 965 (39 %)** |
+| Headroom for demos, re-runs and testing | | ~1,535 |
+| *Phase 6, if emails run in an n8n Worker · Hourly* | *15 runs a day* | *+465 → ≤ 1,430 (57 %)* |
 
 Guardrails, all enforced in Postgres so a bug in the SPA can't spend the budget:
 
@@ -442,12 +454,10 @@ Guardrails, all enforced in Postgres so a bug in the SPA can't spend the budget:
 - **Caps** — the per-designer and global daily limits above are checked before a
   request is stored; over the limit the images get no suggestion and the designer picks
   their categories.
-- **Budget guard** — the database counts the webhooks it has sent and the worker runs it
-  has recorded this month; above **2,000** it stops sending instant AI webhooks for the
-  rest of the month ("AI suggestions are resting until next month"). Everything else
-  keeps working.
-- **Coalescing** — at most one queued summary per designer; publishing three projects in
-  an hour costs one Claude call.
+- **Budget guard** — the database counts the webhooks it has sent (and, from Phase 6, any
+  worker runs it has recorded) this month; above **2,000** it stops sending instant AI
+  webhooks for the rest of the month ("AI suggestions are resting until next month").
+  Everything else keeps working.
 - **Visibility** — a view `n8n_usage_this_month` shows the count without opening n8n.
 
 ### 6.4 Database roles
@@ -573,11 +583,11 @@ Scale check: 1,000 designers × 100 live roles = 100k rows — trivial for Postg
 |---|---|---|---|---|
 | **Image categories** | **KANSO AI · Instant** | Images uploaded in the Add project dialog → `kanso_api('request_image_tags')` (one batch of up to 10 images) → database webhook | The batch's images (public URLs) + the project's title and brief so far | One suggestion per image — `{ images: [{ mediaId, field, confidence, reason }] }` — saved on `project_media.ai_*`; the SPA polls and shows it under each image. The designer confirms it or picks another category; only confirmed categories count (D4) |
 | Image keywords | — | **Deferred** — how many keywords and what they're used for isn't designed yet | | |
-| Portfolio summary | **KANSO Worker · Hourly** | Publishing or deleting a project queues one `summarize_designer` job per designer | Headline, breakdown, published projects | `designer_profiles.ai_summary` |
-| Field depth (optional) | Worker | Queued after publish | Project content | `projects.field_depth` (0–100) |
+| Portfolio summary | — | **Deferred and hidden** (D14) — was planned for the hourly Worker: publishing or deleting a project would queue one `summarize_designer` job per designer. The Candidate modal no longer shows a summary | Headline, breakdown, published projects | `designer_profiles.ai_summary` (kept, unused) |
+| Field depth (optional) | — | **Deferred** with summaries | Project content | `projects.field_depth` (0–100) |
 
-Both workflows share one way of calling Claude (headers, structured output, refusal
-handling) and log model, prompt version and token usage to `ai_runs`. Cost and the
+Every Claude call uses one shared approach (headers, structured output, refusal
+handling) and logs model, prompt version and token usage to `ai_runs`. Cost and the
 n8n execution budget are capped in the database (§6.3).
 
 ### 8.2 Calling Claude from n8n
@@ -662,8 +672,7 @@ Other rules:
   traceable.
 - **Human in the loop:** AI suggestions are only suggestions until the designer confirms
   them; every image needs a confirmed category before publishing.
-- **Cost control:** AI runs only when images are uploaded (and for queued summaries),
-  never on page views; batches, daily caps and the budget guard are in §6.3.
+- **Cost control:** AI runs only when images are uploaded, never on page views; batches, daily caps and the budget guard are in §6.3.
 
 ---
 
@@ -717,9 +726,8 @@ sequenceDiagram
     D->>SPA: confirm each suggestion or pick another category
     SPA->>DB: set_media_category {mediaId, field} — per image
     D->>SPA: title, brief, Publish
-    SPA->>DB: publish_project — every image confirmed? → project fields from images,<br/>recompute breakdown + matches, queue one summary job
+    SPA->>DB: publish_project — every image confirmed? → project fields from images,<br/>recompute breakdown + matches
     DB-->>SPA: 200 published
-    N->>DB: Worker · Hourly: claim summary jobs → Claude → designer_profiles.ai_summary
 ```
 
 ### 9.2b Discover by creative field
@@ -883,7 +891,7 @@ internal UUID, so the clean URL returned 404).
 
 | Environment | Front end | n8n | Supabase |
 |---|---|---|---|
-| Local | `npm run dev` (port 5180); `VITE_API_MODE=mock` needs no backend | shared n8n Cloud workspace (only AI and jobs use it) | the dev Supabase project; DB tests run in PGlite (`npm test`) |
+| Local | `npm run dev` (port 5180); `VITE_API_MODE=mock` needs no backend | shared n8n Cloud workspace (only AI and maintenance use it) | the dev Supabase project; DB tests run in PGlite (`npm test`) |
 | Staging | Preview deploy per PR | same n8n Cloud workspace, staging workflows inactive by default | Supabase project "kanso-staging" |
 | Production | Main branch deploy | n8n Cloud (2,500 executions a month) | Supabase project "kanso-prod" |
 
@@ -891,7 +899,7 @@ internal UUID, so the clean URL returned 404).
 
 | Option | Notes |
 |---|---|
-| **n8n Cloud (in use)** | Zero ops. Fits because website traffic no longer runs through n8n (§3.3); n8n's use is capped at ~1,430 executions a month (§6.3) |
+| **n8n Cloud (in use)** | Zero ops. Fits because website traffic no longer runs through n8n (§3.3); n8n's use is capped at ~965 executions a month in Phase 5, ~1,430 if Phase 6 adds an hourly Worker (§6.3) |
 | Self-hosted (fallback) | No execution limit; you manage updates, backups and security. Worth it only if AI or email volume outgrows the plan |
 
 ### 13.3 Version control for workflows
@@ -952,8 +960,8 @@ docs/
 | **3. Roles & matching** ✅ | Core value | Roles endpoints; `matching.*` SQL functions; Find Jobs, Dashboard, Search Talent, My Roles; demo roles — see [phase-3-setup.md](phase-3-setup.md) |
 | **4. Pipeline** ✅ | Hiring loop | Applications (optional note, withdraw, status timeline), saved roles, private shortlists, recruiter Applicants page — see [phase-4-setup.md](phase-4-setup.md) |
 | **4.5 Direct data path** | Fit the 2,500-execution plan | `kanso_api` RPC entry point; SPA talks to Supabase directly (`VITE_API_MODE=supabase`); `check:live` against Supabase; switch off the four n8n API workflows — see [phase-4-5-setup.md](phase-4-5-setup.md) |
-| **5. AI** | "KANSO does the matching" | **Per-image categories** (one per image, confirmed before publish; project fields and the style breakdown derived from them); images upload into a draft as they're added; `ai_requests` + `jobs` queue, quotas and budget guard, `api.worker_dispatch`; n8n **AI · Instant** (a category for each uploaded image, one execution per batch) + **Worker · Hourly** (portfolio summaries) + **Maintenance**; image mode in Discover; `ai_runs` |
-| **6. Social** | Engagement | Appreciations, views, follows; notification emails sent by the hourly Worker |
+| **5. AI** | "KANSO does the matching" | **Per-image categories** (one per image, confirmed before publish; project fields and the style breakdown derived from them); images upload into a draft as they're added; `ai_requests`, quotas and budget guard, `api.worker_dispatch`; n8n **AI · Instant** (a category for each uploaded image, one execution per batch) + **Maintenance · Weekly** + **Errors**; image mode in Discover; `ai_runs`. No portfolio summaries and no hourly Worker (D14, D15) |
+| **6. Social** | Engagement | Appreciations, views, follows; notification emails — via an hourly n8n Worker + `jobs` queue, or sent from Supabase (D15) |
 | **7. Hardening** | Launch-ready | PDPA flows, i18n, responsive sidebar, E2E tests, production deploy; delete the legacy n8n API workflows and `http` mode |
 
 ---
@@ -968,7 +976,7 @@ docs/
 | ~~N3~~ | JWT verification in n8n | **No longer needed** — Supabase verifies the JWT for `kanso_api`; n8n is reached only by the database or a schedule | — |
 | N4 | Match recomputation trigger | Called from `api.*` functions + nightly job · Postgres triggers | Called from `api.*` + nightly pg_cron check |
 | N5 | DB access from n8n | Postgres node + `api.worker_dispatch` · Supabase node per table | Postgres node + `api.worker_dispatch` |
-| N6 | n8n budget numbers | Daily AI caps, worker hours, budget-guard threshold (§6.3) | Start with 30/day overall, 10/day per designer, hourly 08:00–22:00, guard at 2,000; tune from `n8n_usage_this_month` |
+| N6 | n8n budget numbers | Daily AI caps, budget-guard threshold (§6.3); worker hours from Phase 6 | Start with 30/day overall, 10/day per designer, guard at 2,000 (a Phase 6 Worker: hourly 08:00–22:00); tune from `n8n_usage_this_month` |
 | D2 | TypeScript migration | Now (Phase 0) · later · never | Now, gradually |
 | D3 | Are portfolios visible without logging in? | Public · logged-in only | Public (shareable links help designers) |
 | ~~D4~~ | Do unconfirmed AI tags count toward matching? | **Decided: only after confirmation** — and every image needs a confirmed category before publishing | — |
@@ -978,6 +986,8 @@ docs/
 | D8 | Front-end hosting | Vercel · Netlify · Cloudflare Pages | Any with PR previews |
 | D9 | Messaging | In-app · email hand-off · defer | Email hand-off for MVP |
 | D10 | Demo projects in the image era | Upload sample images to the demo projects · keep them image-less (project-level tags, All work only) | Sample images, so the image feed and per-image breakdowns cover the demo too |
-| D11 | Claude model for image categories and summaries | Set in the n8n Config node | **Owner decides in n8n** — the design doesn't depend on it |
+| D11 | Claude model for image categories | Set in the n8n Config node | **Owner decides in n8n** — the design doesn't depend on it |
 | D12 | Categories per image | Exactly one · one main + extras | **Exactly one** (Phase 5) — revisit if images often show several fields |
 | D13 | Image keywords | How many per image; shown only, or saved and searchable | **Deferred** — designed later |
+| ~~D14~~ | AI portfolio summaries | **Decided (v0.3.1): hidden, not built in Phase 5** — the Candidate modal box, Landing bullet and README mention are removed; `designer_profiles.ai_summary` and the API's `aiSummary` field stay so it can come back without a migration | — |
+| D15 | How Phase 6 notification emails are sent | Hourly n8n Worker + `jobs` queue (+465 executions a month) · pg_cron + pg_net or a Supabase Edge Function calling an email provider (no n8n executions) | Decide at the start of Phase 6; the Supabase route keeps the n8n budget for AI |

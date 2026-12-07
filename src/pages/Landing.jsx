@@ -214,7 +214,7 @@ export default function Landing() {
                 "Search talent by the work — “packaging, F&B, warm illustration”",
                 "Portfolios auto-screened before you open a single one",
                 "A hiring funnel that reads at a glance",
-                "Shortlists and AI portfolio summaries per candidate",
+                "Private shortlists for every role",
               ].map((t) => (
                 <Bullet key={t}>{t}</Bullet>
               ))}

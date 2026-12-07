@@ -77,7 +77,7 @@ of the sidebar to toggle between them.
 | Tab | What it shows |
 |---|---|
 | **Dashboard** | Stat tiles, a "scoring against" brief selector, top-match candidate cards with plain-language match labels, and a hiring-pipeline funnel. |
-| **Search Talent** | Portfolio-first search — filter by creative field, open-to-work and match ≥ 80%. Click a candidate for the detail modal (AI portfolio summary + style-breakdown bars). |
+| **Search Talent** | Portfolio-first search — filter by creative field, open-to-work and match ≥ 80%. Click a candidate for the detail modal (match explanation + style-breakdown bars). |
 | **Shortlists** | Saved candidates with the brief each is up for. |
 | **My Roles** | The five open briefs with screened / shortlisted counts and the "Post a role" brief builder. |
 

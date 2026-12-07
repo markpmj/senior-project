@@ -1,4 +1,4 @@
-import { Sparkles, MessageSquare, Bookmark, Check } from "lucide-react";
+import { MessageSquare, Bookmark, Check } from "lucide-react";
 import Modal from "./Modal.jsx";
 import Avatar from "./Avatar.jsx";
 import FieldTag from "./FieldTag.jsx";
@@ -54,15 +54,6 @@ export default function CandidateModal({ candidate, roleId, onClose }) {
         </p>
 
         <p className="mt-4 text-[15px] text-body">{explanation}</p>
-
-        {designer.aiSummary && (
-          <div className="mt-5 rounded-card border border-teal/15 bg-teal-wash/60 p-5">
-            <p className="flex items-center gap-2 text-sm font-semibold text-teal">
-              <Sparkles size={15} /> AI portfolio summary
-            </p>
-            <p className="mt-2 text-[15px] leading-relaxed text-body">{designer.aiSummary}</p>
-          </div>
-        )}
 
         <div className="mt-6 grid gap-8 md:grid-cols-2">
           <div>
