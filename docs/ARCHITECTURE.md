@@ -6,15 +6,16 @@
 > **v0.3 change — built for 2,500 n8n executions a month.** The browser now talks to
 > **Supabase** directly for everything a user clicks (one RPC entry point, `kanso_api`,
 > in front of the same `api.*` SQL functions), so browsing costs **no** n8n executions.
-> **n8n** is kept for automation that needs the outside world — Claude now, email later —
-> and is only ever started by the database or a schedule, never by the browser
+> **n8n** is kept for automation that needs the outside world — Claude calls and storage
+> cleanup — and is only ever started by the database or a schedule, never by the browser
 > (§3, §6). Phases 1–4 originally ran through four n8n API workflows; Phase 4.5 retires them.
 >
-> **v0.3.1 change — AI portfolio summaries hidden; hourly Worker moved to Phase 6.** The
-> summary box is removed from the Candidate modal and summaries won't be built in Phase 5
-> (the `ai_summary` column and API field stay, unused). With nothing left for it to do,
-> **KANSO Worker · Hourly** is not built in Phase 5; Phase 5 runs AI · Instant,
-> Maintenance · Weekly and Errors only (§6.2, §6.3, D14, D15).
+> **v0.3.1 change — AI portfolio summaries hidden; hourly Worker dropped.** The summary
+> box is removed from the Candidate modal and summaries won't be built in Phase 5 (the
+> `ai_summary` column and API field stay, unused). The planned hourly n8n Worker had
+> nothing left to do, so it's out of the architecture; n8n runs AI · Instant,
+> Maintenance · Weekly and Errors only. Phase 6 notification emails are sent from
+> **Supabase** (Postgres trigger → pg_net → Edge Function → email API), not n8n (§6.6, D15).
 >
 > v0.2 made n8n the backend API with Supabase behind it.
 
@@ -71,7 +72,8 @@ Dashboard "Shortlisted" hard-coded to 0; README described match rings the UI no 
 
 **Chosen approach:** React SPA → **Supabase** (Auth, Storage, and Postgres with the
 business logic in SQL functions behind one RPC entry point). **n8n** runs automation —
-Claude calls, scheduled jobs, later email — woken only by the database or a clock.
+Claude calls and scheduled cleanup — woken only by the database or a clock. Notification
+emails (Phase 6) go from Supabase itself, through an Edge Function (§6.6).
 
 ### 3.1 System context
 
@@ -89,18 +91,19 @@ flowchart LR
     subgraph Supabase
         AUTH[Auth<br/>email + Google]
         RPC["RPC entry point<br/>kanso_api(endpoint, input)"]
-        DB[(Postgres<br/>api.* functions · RLS<br/>ai_requests · jobs queue)]
+        DB[(Postgres<br/>api.* functions · RLS<br/>ai_requests)]
         ST[Storage<br/>project media]
         CRON[pg_cron<br/>database-only chores]
+        EF["Edge Function<br/>send-email (Phase 6)"]
     end
 
     subgraph N8N["n8n (automation only — not reachable from the browser)"]
         AI["KANSO AI · Instant"]
-        WK["KANSO Worker · Hourly<br/>(Phase 6 — email)"]
         MT["KANSO Maintenance · Weekly"]
     end
 
     CLAUDE[Claude API]
+    MAIL["Email API<br/>(Resend / Postmark / …)"]
 
     D --> SPA
     R --> SPA
@@ -110,10 +113,12 @@ flowchart LR
     SPA -->|"③ upload image to own folder"| ST
     CRON --> DB
     DB -->|"④ new AI request → webhook (pg_net, secret header)"| AI
-    WK -->|"⑤ hourly: claim queued jobs"| DB
     AI --> CLAUDE
     AI -->|"write result (worker role)"| DB
     MT --> ST
+    DB -->|"⑤ new email_outbox row → pg_net (secret header)"| EF
+    EF --> MAIL
+    EF -->|"mark sent / failed"| DB
 ```
 
 ### 3.2 Who talks to whom — and why
@@ -124,8 +129,8 @@ flowchart LR
 | ② SPA → `kanso_api` (Supabase RPC) | **All business reads and writes** | One entry point in front of the `api.*` SQL functions; Supabase verifies the JWT and the function gets the caller's id from it. **Costs no n8n executions** (§6.1) |
 | ③ SPA → Supabase Storage | Upload images | The browser uploads with the user's own session into their own folder (storage policies), then registers the path through `kanso_api` (§6.5) |
 | ④ Postgres → n8n | AI work a user is waiting for (a category for each uploaded image) | The database checks quotas first, then calls a secret n8n webhook — one execution per upload batch, never one per image or click (§6.2) |
-| ⑤ n8n schedule → Postgres | Everything that can wait — notification emails (**Phase 6**; not built in Phase 5) | One execution per run handles the whole queue (§6.2) |
 | n8n → Claude API | AI image categories | The API key stays inside n8n credentials, never in the browser |
+| ⑤ Postgres → Edge Function → email API | Notification emails, e.g. "new applicant" to the recruiter (**Phase 6**) | Sent within seconds of the event, with **no n8n executions**; the email API key stays in Edge Function secrets (§6.6) |
 
 ### 3.3 Why this split — the n8n execution budget
 
@@ -324,8 +329,7 @@ images. Per-image **keywords** are deferred until their design is settled.
 
 | Table | Columns |
 |---|---|
-| `ai_requests` | `id` pk, `user_id` fk, `kind` (`tag_images`), `project_id`, `media_ids uuid[]` (≤ 10), `status` (`queued`\|`running`\|`done`\|`failed`\|`skipped`), `sent_via` (`webhook`; `worker` only if a Phase 6 Worker ever retries batches), `created_at`, `finished_at` — one row per upload batch; quotas and the budget guard count these |
-| `jobs` | `id` pk, `kind` (e.g. notification emails), `subject_id`, `status`, `attempts`, `run_after`, `created_at` — the hourly worker's queue; at most one queued job per kind and subject. **Phase 6** — only if emails go through the n8n Worker (D15) |
+| `ai_requests` | `id` pk, `user_id` fk, `kind` (`tag_images`), `project_id`, `media_ids uuid[]` (≤ 10), `status` (`queued`\|`running`\|`done`\|`failed`\|`skipped`), `created_at`, `finished_at` — one row per upload batch; quotas and the budget guard count these |
 | `ai_runs` | `id` pk, `kind` (`tag_images`\|…), `subject_id`, `model`, `prompt_version`, `status` (`ok`\|`refused`\|`error`), `input_tokens`, `output_tokens`, `n8n_execution_id`, `created_at` — traceability and cost tracking |
 
 **Social (Phase 6)**
@@ -336,6 +340,7 @@ images. Per-image **keywords** are deferred until their design is settled.
 | `project_views` | `project_id` fk, `viewer_id` fk null, `viewed_on date` — dedupe per viewer/day |
 | `follows` | `follower_id` fk, `followee_id` fk — pk |
 | `notifications` | `id`, `user_id`, `type`, `payload jsonb`, `read_at` |
+| `email_outbox` | `id` pk, `kind` (`new_application`\|…), `subject_id`, `recipient_ids uuid[]`, `status` (`queued`\|`sent`\|`failed`\|`skipped`), `attempts`, `last_error`, `created_at`, `sent_at` — one row per email to send; the `send-email` Edge Function works it off (§6.6) |
 | `conversations`, `messages` | Later phase |
 
 ### 5.3 Mapping from today's seed data
@@ -383,7 +388,7 @@ grant execute on function public.kanso_api(text, jsonb) to anon, authenticated;
   returns the usual `401` envelope.
 - The `api` and `matching` schemas are not exposed to the browser; `kanso_api` is the
   only door. RLS stays on every table as a second line of defence (Storage relies on it).
-- Worker-only endpoints for n8n (claim a job, save a result — Phase 5) live in a
+- Worker-only endpoints for n8n (claim an AI batch, save its result — Phase 5) live in a
   separate `api.worker_dispatch`, executable only by the `n8n_api` role, never through
   `kanso_api`.
 
@@ -399,14 +404,6 @@ Postgres role.
 | **KANSO AI · Instant** | Database webhook on a new `ai_requests` row (quota already checked) | **Image categories** while the designer is uploading: claim the batch → **one** Claude call with all its images → save one suggestion per image. The browser polls through `kanso_api` (free) | 1 per **upload batch** (≤ 10 images) |
 | **KANSO Maintenance · Weekly** | Schedule, weekly | Deletes drafts abandoned for 7 days and their images, images no project references, old AI request data | 1 per run |
 | **KANSO Errors** | n8n Error Workflow of the workflows above | Logs failures (and later alerts) | rare |
-| ~~KANSO Worker · Hourly~~ | **Not built in Phase 5** — revisit in Phase 6 (D15) | Was planned to work through a `jobs` queue: portfolio summaries (deferred, D14), image batches that missed the instant path, notification emails | — |
-
-**Why there is no hourly Worker in Phase 5.** Its main job was portfolio summaries, which
-are deferred. Image batches that miss the instant path don't need a retry: the designer
-picks those categories by hand (below), and pg_cron expires stale `ai_requests`. Field
-depth is deferred with summaries. Notification emails don't arrive until Phase 6, and
-they may not need n8n at all — see D15.
-
 Database-only chores — the nightly match-score consistency check, expiring stale
 `ai_requests` — run on **pg_cron** inside Supabase and cost no executions.
 
@@ -441,9 +438,8 @@ Uploading and publishing never depend on n8n.
 |---|---|---|
 | AI · Instant | 30 upload batches a day overall, 10 a day per designer, ≤ 10 images per batch | ≤ 930 (however many images) |
 | Maintenance + errors | weekly + failures | ~35 |
-| **Planned maximum (Phase 5)** | | **≤ 965 (39 %)** |
+| **Planned maximum** | | **≤ 965 (39 %)** |
 | Headroom for demos, re-runs and testing | | ~1,535 |
-| *Phase 6, if emails run in an n8n Worker · Hourly* | *15 runs a day* | *+465 → ≤ 1,430 (57 %)* |
 
 Guardrails, all enforced in Postgres so a bug in the SPA can't spend the budget:
 
@@ -454,10 +450,9 @@ Guardrails, all enforced in Postgres so a bug in the SPA can't spend the budget:
 - **Caps** — the per-designer and global daily limits above are checked before a
   request is stored; over the limit the images get no suggestion and the designer picks
   their categories.
-- **Budget guard** — the database counts the webhooks it has sent (and, from Phase 6, any
-  worker runs it has recorded) this month; above **2,000** it stops sending instant AI
-  webhooks for the rest of the month ("AI suggestions are resting until next month").
-  Everything else keeps working.
+- **Budget guard** — the database counts the webhooks it has sent this month; above
+  **2,000** it stops sending instant AI webhooks for the rest of the month ("AI
+  suggestions are resting until next month"). Everything else keeps working.
 - **Visibility** — a view `n8n_usage_this_month` shows the count without opening n8n.
 
 ### 6.4 Database roles
@@ -509,6 +504,49 @@ sequenceDiagram
 Draft images sit in the public bucket under unguessable names (as published ones do).
 Drafts abandoned for 7 days are deleted with their images by the weekly Maintenance
 workflow. Details of the Phase 2 contract: [docs/phase-2-setup.md](phase-2-setup.md).
+
+### 6.6 Notification emails (Phase 6) — sent from Supabase, not n8n (D15)
+
+Emails go out within seconds of the event and cost no n8n executions, so a busy hiring
+month can never use up the AI budget (§6.3). The first one: **"new applicant"** to the
+recruiter when a designer applies.
+
+```mermaid
+sequenceDiagram
+    actor D as Designer
+    participant DB as Supabase (kanso_api)
+    participant EF as Edge Function · send-email
+    participant M as Email API
+    actor R as Recruiter
+
+    D->>DB: apply_to_role {roleId, note}
+    DB->>DB: insert/update applications + event<br/>+ insert email_outbox (new_application, queued)
+    DB-->>D: 201 applied (doesn't wait for the email)
+    DB--)EF: AFTER INSERT trigger → pg_net POST { outboxId } + secret header
+    EF->>DB: load role, designer, recipients
+    EF->>M: send
+    M--)R: "New applicant for Packaging designer"
+    EF->>DB: email_outbox → sent (or failed + error)
+    Note over DB: pg_cron every 5 min: retry failed rows (max 3 attempts)
+```
+
+- **Write the outbox row in `api.apply_to_role`, in both branches** — a first
+  application inserts into `applications`, but re-applying after a withdrawal *updates*
+  the existing row, so a plain `INSERT` trigger on `applications` would miss it.
+- **Outbox table** `email_outbox` (`id`, `kind`, `subject_id`, `recipient_ids uuid[]`,
+  `status` `queued`\|`sent`\|`failed`\|`skipped`, `attempts`, `last_error`, `created_at`,
+  `sent_at`) — applying never fails or slows down because of email (pg_net is
+  asynchronous), and every email can be retried and audited.
+- **Secrets:** the Edge Function URL and shared secret in Supabase Vault (same pattern as
+  the AI webhook); the email API key in Edge Function secrets. The function looks up
+  recipients' addresses from `auth.users` with the service role — addresses never pass
+  through the browser or the outbox.
+- **Retries and limits are free:** pg_cron re-sends `failed` rows; Edge Function
+  invocations and pg_cron don't touch the n8n budget.
+- **Open details for Phase 6:** who receives it (every `company_members` row, or only the
+  role's poster); one email per application or a roll-up for busy roles; a per-recruiter
+  on/off setting (with the Phase 7 PDPA work); later kinds (status changes to the
+  designer).
 
 ---
 
@@ -583,7 +621,7 @@ Scale check: 1,000 designers × 100 live roles = 100k rows — trivial for Postg
 |---|---|---|---|---|
 | **Image categories** | **KANSO AI · Instant** | Images uploaded in the Add project dialog → `kanso_api('request_image_tags')` (one batch of up to 10 images) → database webhook | The batch's images (public URLs) + the project's title and brief so far | One suggestion per image — `{ images: [{ mediaId, field, confidence, reason }] }` — saved on `project_media.ai_*`; the SPA polls and shows it under each image. The designer confirms it or picks another category; only confirmed categories count (D4) |
 | Image keywords | — | **Deferred** — how many keywords and what they're used for isn't designed yet | | |
-| Portfolio summary | — | **Deferred and hidden** (D14) — was planned for the hourly Worker: publishing or deleting a project would queue one `summarize_designer` job per designer. The Candidate modal no longer shows a summary | Headline, breakdown, published projects | `designer_profiles.ai_summary` (kept, unused) |
+| Portfolio summary | — | **Deferred and hidden** (D14) — the Candidate modal no longer shows a summary | Headline, breakdown, published projects | `designer_profiles.ai_summary` (kept, unused) |
 | Field depth (optional) | — | **Deferred** with summaries | Project content | `projects.field_depth` (0–100) |
 
 Every Claude call uses one shared approach (headers, structured output, refusal
@@ -760,7 +798,8 @@ sequenceDiagram
 
 - **Apply:** `POST /roles/apply {roleId}` → `api.apply_to_role` inserts `applications` +
   `application_events`. Recruiter status changes (`POST /applications/status`) add
-  events, shown as a timeline in the designer's Applications tab.
+  events, shown as a timeline in the designer's Applications tab. From Phase 6 it also
+  queues a "new applicant" email to the recruiter (§6.6).
 - **Save:** `POST /roles/save` / `POST /roles/unsave`.
 - **Shortlist:** `POST /shortlists` / `POST /shortlists/remove`. "Suggested by KANSO" = `source='suggested'`,
   optionally created for `strong` matches by a background job. Shortlists stay private
@@ -899,8 +938,8 @@ internal UUID, so the clean URL returned 404).
 
 | Option | Notes |
 |---|---|
-| **n8n Cloud (in use)** | Zero ops. Fits because website traffic no longer runs through n8n (§3.3); n8n's use is capped at ~965 executions a month in Phase 5, ~1,430 if Phase 6 adds an hourly Worker (§6.3) |
-| Self-hosted (fallback) | No execution limit; you manage updates, backups and security. Worth it only if AI or email volume outgrows the plan |
+| **n8n Cloud (in use)** | Zero ops. Fits because website traffic no longer runs through n8n (§3.3); n8n's use is capped at ~965 executions a month (§6.3) |
+| Self-hosted (fallback) | No execution limit; you manage updates, backups and security. Worth it only if AI volume outgrows the plan |
 
 ### 13.3 Version control for workflows
 
@@ -929,7 +968,8 @@ docs/
 | Where | Variables |
 |---|---|
 | SPA (`.env`, public) | `VITE_API_MODE=supabase`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (legacy `http` mode also `VITE_API_BASE_URL`) |
-| Supabase Vault | n8n AI webhook URL + shared secret (Phase 5) |
+| Supabase Vault | n8n AI webhook URL + shared secret (Phase 5); `send-email` Edge Function URL + shared secret (Phase 6) |
+| Edge Function secrets | Email API key, sender address, shared secret (Phase 6) |
 | n8n credentials | Postgres (`n8n_api` role), Anthropic API key (Header Auth), webhook secret (Header Auth) |
 | n8n environment | `N8N_ENCRYPTION_KEY` |
 
@@ -960,8 +1000,8 @@ docs/
 | **3. Roles & matching** ✅ | Core value | Roles endpoints; `matching.*` SQL functions; Find Jobs, Dashboard, Search Talent, My Roles; demo roles — see [phase-3-setup.md](phase-3-setup.md) |
 | **4. Pipeline** ✅ | Hiring loop | Applications (optional note, withdraw, status timeline), saved roles, private shortlists, recruiter Applicants page — see [phase-4-setup.md](phase-4-setup.md) |
 | **4.5 Direct data path** | Fit the 2,500-execution plan | `kanso_api` RPC entry point; SPA talks to Supabase directly (`VITE_API_MODE=supabase`); `check:live` against Supabase; switch off the four n8n API workflows — see [phase-4-5-setup.md](phase-4-5-setup.md) |
-| **5. AI** | "KANSO does the matching" | **Per-image categories** (one per image, confirmed before publish; project fields and the style breakdown derived from them); images upload into a draft as they're added; `ai_requests`, quotas and budget guard, `api.worker_dispatch`; n8n **AI · Instant** (a category for each uploaded image, one execution per batch) + **Maintenance · Weekly** + **Errors**; image mode in Discover; `ai_runs`. No portfolio summaries and no hourly Worker (D14, D15) |
-| **6. Social** | Engagement | Appreciations, views, follows; notification emails — via an hourly n8n Worker + `jobs` queue, or sent from Supabase (D15) |
+| **5. AI** | "KANSO does the matching" | **Per-image categories** (one per image, confirmed before publish; project fields and the style breakdown derived from them); images upload into a draft as they're added; `ai_requests`, quotas and budget guard, `api.worker_dispatch`; n8n **AI · Instant** (a category for each uploaded image, one execution per batch) + **Maintenance · Weekly** + **Errors**; image mode in Discover; `ai_runs`. No portfolio summaries (D14) |
+| **6. Social** | Engagement | Appreciations, views, follows; notification emails sent from Supabase — `email_outbox` + pg_net → `send-email` Edge Function → email API, starting with "new applicant" to the recruiter (§6.6) |
 | **7. Hardening** | Launch-ready | PDPA flows, i18n, responsive sidebar, E2E tests, production deploy; delete the legacy n8n API workflows and `http` mode |
 
 ---
@@ -976,7 +1016,7 @@ docs/
 | ~~N3~~ | JWT verification in n8n | **No longer needed** — Supabase verifies the JWT for `kanso_api`; n8n is reached only by the database or a schedule | — |
 | N4 | Match recomputation trigger | Called from `api.*` functions + nightly job · Postgres triggers | Called from `api.*` + nightly pg_cron check |
 | N5 | DB access from n8n | Postgres node + `api.worker_dispatch` · Supabase node per table | Postgres node + `api.worker_dispatch` |
-| N6 | n8n budget numbers | Daily AI caps, budget-guard threshold (§6.3); worker hours from Phase 6 | Start with 30/day overall, 10/day per designer, guard at 2,000 (a Phase 6 Worker: hourly 08:00–22:00); tune from `n8n_usage_this_month` |
+| N6 | n8n budget numbers | Daily AI caps, budget-guard threshold (§6.3) | Start with 30/day overall, 10/day per designer, guard at 2,000; tune from `n8n_usage_this_month` |
 | D2 | TypeScript migration | Now (Phase 0) · later · never | Now, gradually |
 | D3 | Are portfolios visible without logging in? | Public · logged-in only | Public (shareable links help designers) |
 | ~~D4~~ | Do unconfirmed AI tags count toward matching? | **Decided: only after confirmation** — and every image needs a confirmed category before publishing | — |
@@ -990,4 +1030,5 @@ docs/
 | D12 | Categories per image | Exactly one · one main + extras | **Exactly one** (Phase 5) — revisit if images often show several fields |
 | D13 | Image keywords | How many per image; shown only, or saved and searchable | **Deferred** — designed later |
 | ~~D14~~ | AI portfolio summaries | **Decided (v0.3.1): hidden, not built in Phase 5** — the Candidate modal box, Landing bullet and README mention are removed; `designer_profiles.ai_summary` and the API's `aiSummary` field stay so it can come back without a migration | — |
-| D15 | How Phase 6 notification emails are sent | Hourly n8n Worker + `jobs` queue (+465 executions a month) · pg_cron + pg_net or a Supabase Edge Function calling an email provider (no n8n executions) | Decide at the start of Phase 6; the Supabase route keeps the n8n budget for AI |
+| ~~D15~~ | How Phase 6 notification emails are sent | **Decided (v0.3.1): from Supabase** — `email_outbox` row → pg_net → `send-email` Edge Function → email API, retries by pg_cron; real-time and no n8n executions (§6.6). Rejected: an hourly n8n Worker with a `jobs` queue (up to an hour late, +465 executions a month) and a per-email n8n webhook (1 execution per email, competes with AI) | — |
+| D16 | Email provider | Resend · Postmark · SendGrid · other | Any with an HTTP API and a free tier; pick at the start of Phase 6 |
